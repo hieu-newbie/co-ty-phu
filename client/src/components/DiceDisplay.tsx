@@ -147,18 +147,18 @@ export const DiceDisplay = memo(function DiceDisplay({
 
       {!isRolling && total !== null && (
         <div className="flex flex-col items-start pl-1">
-          <span className="text-[9px] sm:text-[10px] uppercase tracking-widest text-amber-200/80 font-bold">
+          <span className="text-[9px] sm:text-[10px] uppercase tracking-widest text-slate-400 font-bold">
             Tổng
           </span>
           <div className="flex items-center gap-1.5">
             <span
               data-testid="dice-total"
-              className="font-mono-pin text-lg sm:text-2xl font-black text-amber-300 leading-none drop-shadow-[0_0_8px_rgba(252,211,77,0.5)]"
+              className="font-mono-pin text-lg sm:text-2xl font-black text-white leading-none drop-shadow-[0_0_10px_rgba(99,102,241,0.6)]"
             >
               {total}
             </span>
             {lastDice?.isDouble && (
-              <span className="text-[9px] sm:text-[10px] font-black uppercase px-1.5 py-0.5 rounded-md bg-gradient-to-r from-amber-300 to-yellow-400 text-emerald-950 shadow-[0_0_10px_rgba(251,191,36,0.75)]">
+              <span className="text-[9px] sm:text-[10px] font-black uppercase px-1.5 py-0.5 rounded-md bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 shadow-[0_0_12px_rgba(251,191,36,0.65)]">
                 ĐÔI!
               </span>
             )}

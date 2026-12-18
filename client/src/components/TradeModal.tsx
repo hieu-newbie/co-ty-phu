@@ -5,10 +5,10 @@ import {
   COLOR_GROUP_META,
   formatMoney,
   getColorGroupTiles,
-  getTokenOption,
   isBuyableTile,
 } from '@shared/boardData';
 import type { GameState, Player, TradeOffer } from '@shared/types';
+import { TokenVectorIcon } from './TokenVectorIcon';
 
 export interface TradeDraftPayload {
   toPlayerId: string;
@@ -138,8 +138,8 @@ export function TradeCreateModal({
       tile.type === 'property'
         ? COLOR_GROUP_META[tile.colorGroup].hex
         : tile.type === 'station'
-          ? '#334155'
-          : '#0284C7';
+          ? '#64748B'
+          : '#0EA5E9';
     return (
       <button
         key={tileId}
@@ -147,8 +147,8 @@ export function TradeCreateModal({
         onClick={onClick}
         className={`min-h-[44px] flex items-center justify-between gap-2 w-full px-3 py-2 rounded-xl border text-left text-xs font-semibold transition cursor-pointer ${
           selected
-            ? 'bg-emerald-50 border-emerald-500 text-emerald-950 shadow-sm'
-            : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700'
+            ? 'bg-indigo-500/25 border-indigo-400 text-white shadow-sm'
+            : 'bg-slate-900/70 border-white/10 hover:border-white/25 text-slate-300'
         }`}
       >
         <span className="flex items-center gap-1.5 min-w-0">
@@ -158,12 +158,12 @@ export function TradeCreateModal({
           />
           <span className="truncate">{tile.name}</span>
           {prop?.isMortgaged && (
-            <span className="text-[9px] font-extrabold px-1 rounded bg-rose-100 text-rose-700 shrink-0">
+            <span className="text-[9px] font-extrabold px-1 rounded bg-rose-500/25 text-rose-300 shrink-0">
               THẾ CHẤP
             </span>
           )}
         </span>
-        {selected && <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+        {selected && <Check className="w-3.5 h-3.5 text-indigo-300 shrink-0" />}
       </button>
     );
   };
@@ -171,25 +171,25 @@ export function TradeCreateModal({
   return (
     <div
       data-testid="trade-create-modal"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/80 backdrop-blur-md p-0 sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Tạo đề nghị giao dịch"
     >
       <div
-        className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl border-t sm:border border-slate-200 overflow-hidden flex flex-col max-h-[92dvh] animate-sheet-up sm:animate-card-reveal"
+        className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl bg-slate-900/95 backdrop-blur-xl shadow-2xl border-t sm:border border-white/15 overflow-hidden flex flex-col max-h-[92dvh] animate-sheet-up sm:animate-card-reveal text-slate-100"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 pt-3 pb-4 sm:py-4 bg-gradient-to-r from-cyan-800 to-emerald-800 text-white shrink-0">
-          <div className="sm:hidden w-10 h-1 rounded-full bg-white/35 mx-auto mb-2.5" />
+        <div className="px-5 pt-3 pb-4 sm:py-4 bg-gradient-to-r from-indigo-950/90 via-slate-900 to-cyan-950/80 border-b border-white/10 text-white shrink-0">
+          <div className="sm:hidden w-10 h-1 rounded-full bg-white/25 mx-auto mb-2.5" />
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="text-base sm:text-lg font-extrabold flex items-center gap-2">
-                <Handshake className="w-5 h-5 text-amber-300" />
+                <Handshake className="w-5 h-5 text-cyan-400" />
                 Giao dịch & Trao đổi Tài sản
               </h2>
-              <p className="text-xs text-cyan-100/85">
+              <p className="text-xs text-slate-300">
                 Chỉ được trao đổi các ô đất chưa xây nhà trên toàn nhóm màu
               </p>
             </div>
@@ -197,7 +197,7 @@ export function TradeCreateModal({
               type="button"
               onClick={onClose}
               aria-label="Đóng giao dịch"
-              className="min-w-[44px] min-h-[44px] rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer shrink-0"
+              className="min-w-[44px] min-h-[44px] rounded-full bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center cursor-pointer shrink-0"
             >
               <X className="w-5 h-5" />
             </button>
@@ -205,34 +205,37 @@ export function TradeCreateModal({
         </div>
 
         <div className="p-4 sm:p-5 pb-safe overflow-y-auto overscroll-contain custom-scrollbar space-y-4 flex-1">
-          {/* Chọn đối tác */}
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+            <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
               Chọn người chơi muốn giao dịch
             </label>
             <div className="flex flex-wrap gap-2">
               {partners.map((p) => {
-                const token = getTokenOption(p.tokenId);
                 const active = p.id === partner?.id;
                 return (
                   <button
                     key={p.id}
                     type="button"
                     onClick={() => handleSelectPartner(p.id)}
-                    className={`min-h-[44px] inline-flex items-center gap-2 px-3 py-2 rounded-xl border-2 text-xs font-bold transition cursor-pointer ${
+                    className={`min-h-[44px] inline-flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
                       active
-                        ? 'bg-emerald-50 border-emerald-600 text-emerald-950'
-                        : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                        ? 'bg-indigo-500/25 border-indigo-400 text-white'
+                        : 'bg-slate-800/70 border-white/10 text-slate-300 hover:border-white/25'
                     }`}
                   >
-                    <span>{token.icon}</span>
+                    <span
+                      className="w-5 h-5 rounded-md inline-flex items-center justify-center text-white"
+                      style={{ backgroundColor: p.color }}
+                    >
+                      <TokenVectorIcon tokenId={p.tokenId} className="w-3 h-3" />
+                    </span>
                     <span>{p.name}</span>
                     {p.isBot && (
-                      <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-purple-600 text-white">
+                      <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-violet-600 text-white">
                         BOT
                       </span>
                     )}
-                    <span className="font-mono-pin text-emerald-700">
+                    <span className="font-mono-pin text-emerald-400">
                       ({formatMoney(p.money, true)})
                     </span>
                   </button>
@@ -244,18 +247,18 @@ export function TradeCreateModal({
           {partner && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Cột Bạn đưa */}
-              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-3">
+              <div className="rounded-2xl border border-emerald-400/25 bg-emerald-500/10 p-3.5 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-extrabold text-emerald-950">
+                  <span className="text-sm font-extrabold text-emerald-300">
                     Bạn đưa ({me.name})
                   </span>
-                  <span className="text-xs font-mono-pin font-bold text-emerald-700">
+                  <span className="text-xs font-mono-pin font-bold text-slate-300">
                     Có: {formatMoney(maxMyCash, true)}
                   </span>
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
                     Tiền mặt (triệu)
                   </label>
                   <input
@@ -270,14 +273,14 @@ export function TradeCreateModal({
                       )
                     }
                     data-testid="trade-offer-money"
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-mono-pin font-bold text-slate-900"
+                    className="w-full rounded-xl border border-white/15 bg-slate-950/70 px-3 py-2 text-sm font-mono-pin font-bold text-white focus:border-indigo-400 focus:outline-none"
                   />
                 </div>
 
                 {me.getOutOfJailCards > 0 && (
-                  <div className="flex items-center justify-between text-xs bg-white px-3 py-2 rounded-xl border border-slate-200">
-                    <span className="font-semibold">
-                      🎫 Thẻ Ra Tù (có {me.getOutOfJailCards})
+                  <div className="flex items-center justify-between text-xs bg-slate-900/70 px-3 py-2 rounded-xl border border-white/10">
+                    <span className="font-semibold text-slate-200">
+                      Thẻ Ra Tù (có {me.getOutOfJailCards})
                     </span>
                     <input
                       type="number"
@@ -292,18 +295,18 @@ export function TradeCreateModal({
                           )
                         )
                       }
-                      className="w-16 rounded-lg border border-slate-300 px-2 py-1 text-center font-bold"
+                      className="w-16 rounded-lg border border-white/15 bg-slate-950 px-2 py-1 text-center font-bold text-white"
                     />
                   </div>
                 )}
 
                 <div>
-                  <div className="text-[11px] font-bold text-slate-600 mb-1.5">
+                  <div className="text-[11px] font-bold text-slate-300 mb-1.5">
                     Sổ đỏ của bạn ({myTradeableTiles.length} ô khả dụng)
                   </div>
                   <div className="space-y-1.5 max-h-40 overflow-y-auto custom-scrollbar">
                     {myTradeableTiles.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic">
+                      <p className="text-xs text-slate-500 italic">
                         Không có ô đất nào khả dụng
                       </p>
                     ) : (
@@ -318,18 +321,18 @@ export function TradeCreateModal({
               </div>
 
               {/* Cột Bạn nhận */}
-              <div className="rounded-2xl border border-amber-200 bg-amber-50/40 p-3.5 space-y-3">
+              <div className="rounded-2xl border border-amber-400/25 bg-amber-500/10 p-3.5 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-extrabold text-amber-950">
+                  <span className="text-sm font-extrabold text-amber-300">
                     Bạn yêu cầu ({partner.name})
                   </span>
-                  <span className="text-xs font-mono-pin font-bold text-amber-800">
+                  <span className="text-xs font-mono-pin font-bold text-slate-300">
                     Có: {formatMoney(maxPartnerCash, true)}
                   </span>
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
                     Tiền mặt (triệu)
                   </label>
                   <input
@@ -347,14 +350,14 @@ export function TradeCreateModal({
                       )
                     }
                     data-testid="trade-request-money"
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-mono-pin font-bold text-slate-900"
+                    className="w-full rounded-xl border border-white/15 bg-slate-950/70 px-3 py-2 text-sm font-mono-pin font-bold text-white focus:border-indigo-400 focus:outline-none"
                   />
                 </div>
 
                 {partner.getOutOfJailCards > 0 && (
-                  <div className="flex items-center justify-between text-xs bg-white px-3 py-2 rounded-xl border border-slate-200">
-                    <span className="font-semibold">
-                      🎫 Thẻ Ra Tù (có {partner.getOutOfJailCards})
+                  <div className="flex items-center justify-between text-xs bg-slate-900/70 px-3 py-2 rounded-xl border border-white/10">
+                    <span className="font-semibold text-slate-200">
+                      Thẻ Ra Tù (có {partner.getOutOfJailCards})
                     </span>
                     <input
                       type="number"
@@ -369,18 +372,18 @@ export function TradeCreateModal({
                           )
                         )
                       }
-                      className="w-16 rounded-lg border border-slate-300 px-2 py-1 text-center font-bold"
+                      className="w-16 rounded-lg border border-white/15 bg-slate-950 px-2 py-1 text-center font-bold text-white"
                     />
                   </div>
                 )}
 
                 <div>
-                  <div className="text-[11px] font-bold text-slate-600 mb-1.5">
+                  <div className="text-[11px] font-bold text-slate-300 mb-1.5">
                     Sổ đỏ của {partner.name} ({partnerTradeableTiles.length} ô)
                   </div>
                   <div className="space-y-1.5 max-h-40 overflow-y-auto custom-scrollbar">
                     {partnerTradeableTiles.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic">
+                      <p className="text-xs text-slate-500 italic">
                         Đối phương chưa có ô đất khả dụng
                       </p>
                     ) : (
@@ -396,11 +399,11 @@ export function TradeCreateModal({
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/10">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 cursor-pointer"
+              className="min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-bold text-slate-300 bg-white/10 hover:bg-white/15 cursor-pointer"
             >
               Hủy
             </button>
@@ -409,7 +412,7 @@ export function TradeCreateModal({
               data-testid="trade-send-btn"
               disabled={!isConnected || !partner || !hasContent}
               onClick={handleSubmit}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-extrabold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 disabled:from-slate-300 disabled:to-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed shadow transition inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-extrabold text-white bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed shadow-lg transition inline-flex items-center gap-1.5 cursor-pointer"
             >
               <ArrowLeftRight className="w-4 h-4" />
               Gửi đề nghị giao dịch
@@ -436,8 +439,6 @@ export function TradeIncomingModal({
   isConnected,
   onRespond,
 }: TradeIncomingModalProps) {
-  const fromToken = getTokenOption(fromPlayer.tokenId);
-
   const renderAssetSummary = (
     tileIds: number[],
     money: number,
@@ -445,18 +446,18 @@ export function TradeIncomingModal({
   ) => {
     const isEmpty = tileIds.length === 0 && money === 0 && jailCards === 0;
     if (isEmpty) {
-      return <p className="text-xs text-slate-400 italic">Không có tài sản</p>;
+      return <p className="text-xs text-slate-500 italic">Không có tài sản</p>;
     }
     return (
       <div className="space-y-1.5">
         {money > 0 && (
-          <div className="text-sm font-extrabold text-emerald-700 font-mono-pin">
-            💵 {formatMoney(money)}
+          <div className="text-sm font-extrabold text-emerald-400 font-mono-pin">
+            +{formatMoney(money)}
           </div>
         )}
         {jailCards > 0 && (
-          <div className="text-xs font-bold text-sky-700">
-            🎫 {jailCards} Thẻ Ra Tù Miễn Phí
+          <div className="text-xs font-bold text-sky-300">
+            {jailCards} Thẻ Ra Tù Miễn Phí
           </div>
         )}
         {tileIds.map((tid) => {
@@ -466,12 +467,12 @@ export function TradeIncomingModal({
             tile.type === 'property'
               ? COLOR_GROUP_META[tile.colorGroup].hex
               : tile.type === 'station'
-                ? '#334155'
-                : '#0284C7';
+                ? '#64748B'
+                : '#0EA5E9';
           return (
             <div
               key={tid}
-              className="flex items-center gap-1.5 text-xs font-bold text-slate-800 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200"
+              className="flex items-center gap-1.5 text-xs font-bold text-slate-100 bg-slate-900/80 px-2.5 py-1.5 rounded-lg border border-white/10"
             >
               <span
                 className="w-2.5 h-2.5 rounded-full shrink-0"
@@ -488,27 +489,27 @@ export function TradeIncomingModal({
   return (
     <div
       data-testid="trade-incoming-modal"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/80 backdrop-blur-md p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Đề nghị giao dịch"
     >
-      <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl border-t-2 sm:border-2 border-cyan-300 overflow-hidden flex flex-col max-h-[90dvh] animate-sheet-up sm:animate-card-reveal">
-        <div className="px-5 pt-3 pb-4 sm:py-4 bg-gradient-to-r from-cyan-700 to-emerald-700 text-white shrink-0">
-          <div className="sm:hidden w-10 h-1 rounded-full bg-white/35 mx-auto mb-2.5" />
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest opacity-90">
-            <Handshake className="w-4 h-4 text-amber-300" />
+      <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-slate-900/95 backdrop-blur-xl shadow-2xl border-t sm:border border-indigo-400/35 overflow-hidden flex flex-col max-h-[90dvh] animate-sheet-up sm:animate-card-reveal text-slate-100">
+        <div className="px-5 pt-3 pb-4 sm:py-4 bg-gradient-to-r from-indigo-950 via-slate-900 to-cyan-950 border-b border-white/10 text-white shrink-0">
+          <div className="sm:hidden w-10 h-1 rounded-full bg-white/25 mx-auto mb-2.5" />
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest text-cyan-300">
+            <Handshake className="w-4 h-4" />
             ĐỀ NGHỊ GIAO DỊCH MỚI
           </div>
           <h2 className="text-lg font-extrabold mt-0.5">
-            {fromToken.icon} {fromPlayer.name} muốn trao đổi với {toPlayer.name}
+            {fromPlayer.name} muốn trao đổi với {toPlayer.name}
           </h2>
         </div>
 
         <div className="p-5 pb-safe space-y-4 overflow-y-auto overscroll-contain custom-scrollbar flex-1">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5 space-y-2">
-              <div className="text-xs font-extrabold uppercase tracking-wider text-emerald-800">
+            <div className="rounded-2xl bg-emerald-500/10 border border-emerald-400/25 p-3.5 space-y-2">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-emerald-300">
                 Bạn sẽ NHẬN ĐƯỢC
               </div>
               {renderAssetSummary(
@@ -518,8 +519,8 @@ export function TradeIncomingModal({
               )}
             </div>
 
-            <div className="rounded-2xl bg-rose-50 border border-rose-200 p-3.5 space-y-2">
-              <div className="text-xs font-extrabold uppercase tracking-wider text-rose-800">
+            <div className="rounded-2xl bg-rose-500/10 border border-rose-400/25 p-3.5 space-y-2">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-rose-300">
                 Bạn sẽ ĐƯA ĐI
               </div>
               {renderAssetSummary(
@@ -536,7 +537,7 @@ export function TradeIncomingModal({
               data-testid="trade-accept-btn"
               disabled={!isConnected}
               onClick={() => onRespond(trade.id, true)}
-              className="min-h-[44px] py-3 px-4 rounded-2xl font-extrabold text-sm text-white bg-emerald-600 hover:bg-emerald-500 shadow transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="min-h-[44px] py-3 px-4 rounded-xl font-extrabold text-sm text-white bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 shadow-lg transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Check className="w-4 h-4" />
               Chấp nhận
@@ -546,7 +547,7 @@ export function TradeIncomingModal({
               data-testid="trade-reject-btn"
               disabled={!isConnected}
               onClick={() => onRespond(trade.id, false)}
-              className="min-h-[44px] py-3 px-4 rounded-2xl font-extrabold text-sm text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="min-h-[44px] py-3 px-4 rounded-xl font-extrabold text-sm text-rose-300 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <X className="w-4 h-4" />
               Từ chối

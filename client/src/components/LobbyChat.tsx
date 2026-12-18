@@ -35,7 +35,7 @@ export const LobbyChat = memo(function LobbyChat({
   const [text, setText] = useState('');
   const feedRef = useRef<HTMLDivElement | null>(null);
 
-  // Chỉ cuộn bên trong khung chat, TUYỆT ĐỐI không gọi scrollIntoView làm nhảy trang chính
+  // Chỉ cuộn nội bộ khung chat, không đẩy trang chính
   useEffect(() => {
     const el = feedRef.current;
     if (!el) return;
@@ -55,38 +55,36 @@ export const LobbyChat = memo(function LobbyChat({
 
   return (
     <div
-      className={`bg-white/95 backdrop-blur-md ${
-        compact ? 'rounded-2xl' : 'rounded-3xl'
-      } shadow-xl shadow-black/25 border border-white/20 flex flex-col overflow-hidden ${
+      className={`bg-slate-900/75 backdrop-blur-md rounded-2xl shadow-2xl border border-white/10 flex flex-col overflow-hidden ${
         fillHeight ? 'h-full min-h-0' : ''
       }`}
     >
       {/* Header */}
       <div
         className={`${
-          compact ? 'px-3 py-2' : 'px-4 py-3.5'
-        } border-b border-slate-200/80 flex items-center justify-between bg-slate-50/80 shrink-0`}
+          compact ? 'px-3 py-2' : 'px-4 py-3'
+        } border-b border-white/10 flex items-center justify-between bg-slate-950/45 shrink-0`}
       >
         <div className="flex items-center gap-2 min-w-0">
           <div
             className={`${
               compact ? 'w-7 h-7 rounded-lg' : 'w-8 h-8 rounded-xl'
-            } bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0`}
+            } bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 flex items-center justify-center shrink-0`}
           >
             <MessageCircle className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h3 className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+            <h3 className="text-xs sm:text-sm font-extrabold text-white truncate">
               {title}
             </h3>
             {!compact && (
-              <p className="text-[11px] text-slate-500">
-                Trao đổi nhanh với mọi người trong phòng
+              <p className="text-[11px] text-slate-400">
+                Trao đổi trực tiếp với mọi người trong phòng
               </p>
             )}
           </div>
         </div>
-        <span className="text-xs font-semibold text-slate-500 bg-slate-200/70 px-2.5 py-0.5 rounded-full shrink-0">
+        <span className="text-xs font-mono-pin font-bold text-slate-300 bg-white/10 border border-white/10 px-2 py-0.5 rounded-full shrink-0">
           {messages.length}
         </span>
       </div>
@@ -97,11 +95,11 @@ export const LobbyChat = memo(function LobbyChat({
         className={`${
           fillHeight ? 'flex-1 min-h-0' : heightClass
         } overflow-y-auto overscroll-contain touch-scroll custom-scrollbar ${
-          compact ? 'p-3 space-y-2' : 'p-4 space-y-3'
-        } bg-slate-50/40`}
+          compact ? 'p-2.5 space-y-2' : 'p-4 space-y-3'
+        } bg-slate-950/35`}
       >
         {messages.length === 0 ? (
-          <div className="h-full flex items-center justify-center text-sm text-slate-400">
+          <div className="h-full flex items-center justify-center text-xs sm:text-sm text-slate-500">
             Chưa có tin nhắn nào. Hãy gửi lời chào!
           </div>
         ) : (
@@ -109,7 +107,7 @@ export const LobbyChat = memo(function LobbyChat({
             if (msg.type === 'system') {
               return (
                 <div key={msg.id} className="flex justify-center">
-                  <span className="inline-block text-center text-xs font-medium text-emerald-900/80 bg-emerald-100/80 border border-emerald-200/70 rounded-full px-3 py-1">
+                  <span className="inline-block text-center text-[11px] font-medium text-indigo-200/90 bg-indigo-500/15 border border-indigo-400/25 rounded-full px-3 py-0.5">
                     {msg.text}
                   </span>
                 </div>
@@ -123,26 +121,26 @@ export const LobbyChat = memo(function LobbyChat({
                 className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}
               >
                 <div
-                  className={`flex items-center gap-1.5 mb-1 px-1 ${
+                  className={`flex items-center gap-1.5 mb-0.5 px-1 ${
                     isMe ? 'flex-row-reverse' : 'flex-row'
                   }`}
                 >
-                  <span className="text-sm leading-none">{msg.senderIcon ?? '🎲'}</span>
                   <span
-                    className="text-xs font-bold"
-                    style={{ color: msg.senderColor ?? '#0f172a' }}
-                  >
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: msg.senderColor ?? '#818cf8' }}
+                  />
+                  <span className="text-[11px] font-bold text-slate-300">
                     {isMe ? 'Bạn' : msg.senderName}
                   </span>
-                  <span className="text-[10px] text-slate-400">
+                  <span className="text-[10px] text-slate-500 font-mono-pin">
                     {formatTime(msg.timestamp)}
                   </span>
                 </div>
                 <div
-                  className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed break-words shadow-sm ${
+                  className={`max-w-[85%] rounded-2xl px-3 py-1.5 text-xs sm:text-sm leading-relaxed break-words shadow-md ${
                     isMe
-                      ? 'bg-emerald-600 text-white rounded-tr-sm'
-                      : 'bg-white text-slate-800 border border-slate-200 rounded-tl-sm'
+                      ? 'bg-gradient-to-r from-indigo-500 to-violet-600 text-white rounded-tr-sm'
+                      : 'bg-slate-800/90 text-slate-100 border border-white/10 rounded-tl-sm'
                   }`}
                 >
                   {msg.text}
@@ -153,11 +151,11 @@ export const LobbyChat = memo(function LobbyChat({
         )}
       </div>
 
-      {/* Quick Chat Chips */}
+      {/* Quick Chat Pills */}
       <div
         className={`${
-          compact ? 'px-2.5 pt-1.5 pb-1' : 'px-3 pt-2.5 pb-1.5'
-        } border-t border-slate-200/70 bg-white flex gap-1.5 overflow-x-auto custom-scrollbar shrink-0`}
+          compact ? 'px-2.5 pt-1.5 pb-1' : 'px-3 pt-2 pb-1.5'
+        } border-t border-white/10 bg-slate-900/60 flex gap-1.5 overflow-x-auto custom-scrollbar shrink-0`}
       >
         {QUICK_CHAT_PRESETS.map((preset) => (
           <button
@@ -166,8 +164,8 @@ export const LobbyChat = memo(function LobbyChat({
             disabled={disabled}
             onClick={() => onSendMessage(preset)}
             className={`shrink-0 ${
-              compact ? 'min-h-[30px] text-[11px] px-2.5 py-1' : 'min-h-[38px] text-xs px-3 py-1.5'
-            } font-medium rounded-full bg-slate-100 hover:bg-emerald-50 hover:text-emerald-800 hover:border-emerald-300 text-slate-700 border border-slate-200 transition cursor-pointer disabled:opacity-50`}
+              compact ? 'min-h-[28px] text-[11px] px-2.5 py-0.5' : 'min-h-[36px] text-xs px-3 py-1'
+            } font-medium rounded-full bg-slate-800/90 hover:bg-indigo-500/25 hover:text-indigo-200 hover:border-indigo-400/40 text-slate-300 border border-white/10 transition cursor-pointer disabled:opacity-45`}
           >
             {preset}
           </button>
@@ -177,7 +175,7 @@ export const LobbyChat = memo(function LobbyChat({
       {/* Input Bar */}
       <form
         onSubmit={handleSubmit}
-        className={`${compact ? 'p-2' : 'p-3'} bg-white flex items-center gap-2 shrink-0`}
+        className={`${compact ? 'p-2' : 'p-3'} bg-slate-950/55 border-t border-white/5 flex items-center gap-2 shrink-0`}
       >
         <input
           type="text"
@@ -187,16 +185,16 @@ export const LobbyChat = memo(function LobbyChat({
           onChange={(e) => setText(e.target.value)}
           placeholder="Nhập tin nhắn..."
           className={`flex-1 min-w-0 ${
-            compact ? 'min-h-[38px] px-3 py-1.5 text-xs' : 'min-h-[44px] px-3.5 py-2.5 text-sm'
-          } rounded-xl border border-slate-300 bg-slate-50 text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 transition`}
+            compact ? 'min-h-[36px] px-3 py-1.5 text-xs' : 'min-h-[44px] px-3.5 py-2.5 text-sm'
+          } rounded-xl border border-white/10 bg-slate-900/90 text-slate-100 placeholder:text-slate-500 focus:border-indigo-400/70 focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/25 transition`}
         />
         <button
           type="submit"
           disabled={disabled || !text.trim()}
           aria-label="Gửi tin nhắn"
           className={`shrink-0 ${
-            compact ? 'min-w-[38px] min-h-[38px]' : 'min-w-[44px] min-h-[44px]'
-          } rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center transition cursor-pointer shadow-sm`}
+            compact ? 'min-w-[36px] min-h-[36px]' : 'min-w-[44px] min-h-[44px]'
+          } rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed text-white flex items-center justify-center transition cursor-pointer shadow-md`}
         >
           <Send className="w-4 h-4" />
         </button>

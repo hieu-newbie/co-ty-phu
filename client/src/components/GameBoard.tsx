@@ -4,13 +4,16 @@ import {
   AlertTriangle,
   Bot,
   Building2,
+  Bus,
   CheckCircle2,
   Coins,
   Crown,
   Dices,
   Flag,
   Gavel,
+  Gift,
   Handshake,
+  HelpCircle,
   Home,
   KeyRound,
   LayoutGrid,
@@ -24,15 +27,22 @@ import {
   Wifi,
   WifiOff,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   BOARD_TILES,
   COLOR_GROUP_META,
   GAME_CONFIG,
   formatMoney,
+  getColorGroupTiles,
   getTokenOption,
 } from '@shared/boardData';
-import type { GameRoom, Player, TurnPhase } from '@shared/types';
+import type {
+  GameRoom,
+  Player,
+  PropertyColorGroup,
+  TurnPhase,
+} from '@shared/types';
 import {
   fireHotelConfetti,
   firePropertyBuyConfetti,
@@ -56,6 +66,7 @@ import {
   TitleDeedModal,
   type PropertyManagementCallbacks,
 } from './TitleDeedModal';
+import { TokenVectorIcon } from './TokenVectorIcon';
 import {
   TradeCreateModal,
   TradeIncomingModal,
@@ -94,6 +105,17 @@ interface GameBoardProps {
 }
 
 type MobileNavTab = 'board' | 'assets' | 'trade' | 'social';
+
+const COLOR_GROUP_ORDER: PropertyColorGroup[] = [
+  'brown',
+  'light_blue',
+  'pink',
+  'orange',
+  'red',
+  'yellow',
+  'green',
+  'dark_blue',
+];
 
 // Tính sẵn vị trí lưới 11x11 cho 40 ô cờ một lần duy nhất
 const TILE_GRID_POSITIONS = BOARD_TILES.map((tile) =>
@@ -622,8 +644,9 @@ export function GameBoard({
     if (game.turnPhase === 'AUCTION' && game.auction) {
       const tile = BOARD_TILES[game.auction.tileId];
       return (
-        <div className="rounded-2xl bg-amber-400/20 border border-amber-300/50 px-3 py-2.5 text-center text-xs sm:text-sm font-bold text-amber-100">
-          🔨 Đang mở phiên đấu giá {tile?.name}...
+        <div className="rounded-2xl bg-amber-500/15 border border-amber-400/40 px-3 py-2.5 text-center text-xs sm:text-sm font-bold text-amber-200 inline-flex items-center justify-center gap-1.5 w-full">
+          <Gavel className="w-4 h-4 text-amber-400 shrink-0" />
+          <span>Đang mở phiên đấu giá {tile?.name}...</span>
         </div>
       );
     }
@@ -637,33 +660,37 @@ export function GameBoard({
           <div
             key={cardAnimKey}
             data-testid="active-card-panel"
-            className={`rounded-2xl border-2 p-3 text-center space-y-2 shadow-[0_14px_34px_rgba(0,0,0,0.55)] ${
+            className={`animate-card-flip-in rounded-2xl border p-3 text-center space-y-2 backdrop-blur-md shadow-2xl ${
               isChance
-                ? 'animate-card-fly-chance bg-gradient-to-br from-amber-500/35 via-orange-600/30 to-amber-950/85 border-[#FCD34D] shadow-amber-500/25'
-                : 'animate-card-fly-chest bg-gradient-to-br from-sky-500/35 via-blue-700/30 to-slate-950/85 border-sky-300 shadow-sky-500/25'
+                ? 'bg-gradient-to-br from-amber-500/20 via-orange-600/15 to-slate-900/90 border-amber-400/60'
+                : 'bg-gradient-to-br from-sky-500/20 via-indigo-600/15 to-slate-900/90 border-sky-400/60'
             }`}
           >
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-black/35 border border-white/20 text-amber-100">
-              <span>{isChance ? '❓' : '🎁'}</span>
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-slate-950/60 border border-white/15 text-slate-100">
+              {isChance ? (
+                <HelpCircle className="w-3.5 h-3.5 text-amber-400" />
+              ) : (
+                <Gift className="w-3.5 h-3.5 text-sky-400" />
+              )}
               <span>{isChance ? 'Thẻ Cơ Hội' : 'Thẻ Khí Vận'}</span>
             </div>
-            <div className="text-sm sm:text-base font-extrabold text-white leading-tight drop-shadow">
+            <div className="text-sm sm:text-base font-extrabold text-white leading-tight">
               {card.title}
             </div>
-            <p className="text-xs text-white/95 leading-snug">{card.description}</p>
+            <p className="text-xs text-slate-200 leading-snug">{card.description}</p>
 
             {isMyTurn ? (
               <button
                 type="button"
                 disabled={!isConnected}
                 onClick={actions.onResolveCard}
-                className="w-full min-h-[44px] py-2.5 px-4 rounded-xl font-extrabold text-xs sm:text-sm bg-gradient-to-r from-amber-300 via-yellow-300 to-amber-400 hover:from-amber-200 hover:to-yellow-300 text-emerald-950 shadow-md transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="w-full min-h-[44px] py-2.5 px-4 rounded-xl font-extrabold text-xs sm:text-sm bg-gradient-to-r from-indigo-500 via-violet-500 to-purple-500 hover:from-indigo-400 hover:to-purple-400 hover:-translate-y-0.5 active:translate-y-0 text-white shadow-lg shadow-indigo-950/50 transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <Sparkles className="w-4 h-4" />
                 Áp dụng thẻ bài
               </button>
             ) : (
-              <div className="text-[11px] text-white/80 font-medium">
+              <div className="text-[11px] text-slate-400 font-medium">
                 Đang chờ {activePlayer?.name} áp dụng thẻ...
               </div>
             )}
@@ -677,27 +704,27 @@ export function GameBoard({
         pendingBuyTile.type === 'property'
           ? COLOR_GROUP_META[pendingBuyTile.colorGroup].hex
           : pendingBuyTile.type === 'station'
-            ? '#334155'
-            : '#0284C7';
+            ? '#64748B'
+            : '#0EA5E9';
 
       return (
         <div
           data-testid="decision-buy-panel"
-          className="rounded-2xl bg-white/12 border border-emerald-300/35 p-3 space-y-2.5 animate-card-reveal"
+          className="rounded-2xl bg-slate-800/80 backdrop-blur-md border border-white/15 p-3 space-y-2.5 shadow-xl animate-card-reveal"
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <span
-                className="w-3.5 h-8 rounded-md shrink-0 border border-white/40"
+                className="w-3 h-8 rounded-md shrink-0 border border-white/25"
                 style={{ backgroundColor: colorHex }}
               />
               <div className="text-left min-w-0">
                 <div className="text-xs sm:text-sm font-extrabold text-white truncate">
                   {pendingBuyTile.name}
                 </div>
-                <div className="text-[11px] text-emerald-200/85">
+                <div className="text-[11px] text-slate-300">
                   Ô #{pendingBuyTile.id} • Giá mua:{' '}
-                  <strong className="text-amber-300">
+                  <strong className="text-emerald-300 font-mono-pin">
                     {formatMoney(game.pendingBuy.price)}
                   </strong>
                 </div>
@@ -705,8 +732,8 @@ export function GameBoard({
             </div>
             <button
               type="button"
-              onClick={() => setSelectedTileId(pendingBuyTile.id)}
-              className="shrink-0 min-h-[36px] text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white transition cursor-pointer"
+              onClick={() => handleSelectTile(pendingBuyTile.id)}
+              className="shrink-0 min-h-[34px] text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-100 border border-white/10 transition cursor-pointer"
             >
               Sổ Đỏ
             </button>
@@ -719,7 +746,7 @@ export function GameBoard({
                 data-testid="buy-property-btn"
                 disabled={!isConnected || !canAffordPendingBuy}
                 onClick={actions.onBuyProperty}
-                className="min-h-[44px] py-2.5 px-3 rounded-xl font-extrabold text-xs sm:text-sm text-emerald-950 bg-gradient-to-r from-amber-300 to-yellow-400 hover:from-amber-200 hover:to-yellow-300 disabled:opacity-45 disabled:cursor-not-allowed shadow-md transition inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] py-2.5 px-3 rounded-xl font-extrabold text-xs sm:text-sm text-white bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-40 disabled:cursor-not-allowed shadow-lg shadow-emerald-950/50 transition inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Home className="w-4 h-4 shrink-0" />
                 {canAffordPendingBuy
@@ -731,15 +758,15 @@ export function GameBoard({
                 data-testid="auction-trigger-btn"
                 disabled={!isConnected}
                 onClick={actions.onSkipProperty}
-                className="min-h-[44px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm text-white bg-amber-600/85 hover:bg-amber-500 border border-amber-300/40 transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="min-h-[44px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm text-white bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 hover:-translate-y-0.5 active:translate-y-0 shadow-lg shadow-orange-950/40 transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <Gavel className="w-4 h-4 shrink-0" />
-                Không mua / Đấu giá
+                Đấu giá
               </button>
             </div>
           ) : (
-            <div className="text-xs text-emerald-100/80 text-center">
-              Đang chờ <strong>{activePlayer?.name}</strong> quyết định mua hoặc đấu giá...
+            <div className="text-xs text-slate-300 text-center">
+              Đang chờ <strong className="text-white">{activePlayer?.name}</strong> quyết định mua hoặc đấu giá...
             </div>
           )}
         </div>
@@ -753,16 +780,16 @@ export function GameBoard({
       return (
         <div
           data-testid="pay-rent-panel"
-          className="rounded-2xl bg-rose-500/20 border border-rose-300/60 p-3 text-center space-y-2 animate-card-reveal"
+          className="rounded-2xl bg-rose-500/15 border border-rose-400/45 p-3 text-center space-y-2 animate-card-reveal"
         >
           <div className="text-xs sm:text-sm font-extrabold text-rose-100">
-            💸 {payer?.name} trả{' '}
-            <span className="text-amber-300">
+            {payer?.name} trả{' '}
+            <span className="text-rose-300 font-mono-pin">
               {formatMoney(game.lastRentPayment.amount)}
             </span>{' '}
             cho {owner?.name}
           </div>
-          <div className="text-[11px] text-rose-100/85">
+          <div className="text-[11px] text-slate-300">
             {tile?.name} • {game.lastRentPayment.detail}
           </div>
           {isMyTurn && (
@@ -770,7 +797,7 @@ export function GameBoard({
               type="button"
               disabled={!isConnected}
               onClick={actions.onEndTurn}
-              className="w-full min-h-[44px] py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm bg-white/20 hover:bg-white/30 text-white transition cursor-pointer"
+              className="w-full min-h-[44px] py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm bg-white/15 hover:bg-white/25 text-white border border-white/15 transition cursor-pointer"
             >
               {game.hasExtraTurn ? 'Tung tiếp (Được đôi!)' : 'Kết thúc lượt'}
             </button>
@@ -782,8 +809,8 @@ export function GameBoard({
     if (game.turnPhase === 'WAITING_ROLL') {
       if (!isMyTurn) {
         return (
-          <div className="rounded-2xl bg-white/10 border border-white/15 px-3 py-3 text-center text-xs sm:text-sm text-emerald-100/90">
-            Đang chờ <strong>{activePlayer?.name}</strong> tung xúc xắc...
+          <div className="rounded-2xl bg-slate-800/65 border border-white/10 px-3 py-2.5 text-center text-xs sm:text-sm text-slate-300">
+            Đang chờ <strong className="text-white">{activePlayer?.name}</strong> tung xúc xắc...
           </div>
         );
       }
@@ -794,38 +821,38 @@ export function GameBoard({
         return (
           <div
             data-testid="jail-options-panel"
-            className="rounded-2xl bg-rose-500/15 border border-rose-300/45 p-3 space-y-2"
+            className="rounded-2xl bg-rose-500/15 border border-rose-400/40 p-3 space-y-2"
           >
             <div className="text-xs font-extrabold text-rose-200 text-center">
-              ⛓️ Bạn đang ở Nhà Tù (Lượt thử {me.jailTurns + 1}/3)
+              Bạn đang ở Nhà Tù (Lượt thử {me.jailTurns + 1}/3)
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 type="button"
                 disabled={!isConnected}
                 onClick={actions.onRollDice}
-                className="min-h-[44px] py-2.5 px-2.5 rounded-xl font-bold text-xs bg-amber-400 hover:bg-amber-300 text-emerald-950 shadow transition inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+                className="min-h-[44px] py-2.5 px-2.5 rounded-xl font-bold text-xs bg-gradient-to-r from-indigo-500 to-violet-500 hover:from-indigo-400 hover:to-violet-400 text-white shadow transition inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
               >
                 <Dices className="w-4 h-4 shrink-0" />
-                Tung đôi ra tù
+                Tung đôi
               </button>
               <button
                 type="button"
                 disabled={!isConnected || !canBail}
                 onClick={actions.onPayJailBail}
-                className="min-h-[44px] py-2.5 px-2.5 rounded-xl font-bold text-xs bg-emerald-500 hover:bg-emerald-400 text-white shadow transition inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                className="min-h-[44px] py-2.5 px-2.5 rounded-xl font-bold text-xs bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white shadow transition inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Coins className="w-4 h-4 shrink-0" />
-                Nộp phạt 50tr
+                Nộp 50tr
               </button>
               <button
                 type="button"
                 disabled={!isConnected || !hasJailCard}
                 onClick={actions.onUseJailCard}
-                className="min-h-[44px] py-2.5 px-2.5 rounded-xl font-bold text-xs bg-sky-500 hover:bg-sky-400 text-white shadow transition inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                className="min-h-[44px] py-2.5 px-2.5 rounded-xl font-bold text-xs bg-sky-500 hover:bg-sky-400 text-white shadow transition inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
               >
                 <KeyRound className="w-4 h-4 shrink-0" />
-                Thẻ Ra Tù ({me.getOutOfJailCards})
+                Thẻ ({me.getOutOfJailCards})
               </button>
             </div>
           </div>
@@ -838,7 +865,7 @@ export function GameBoard({
           data-testid="roll-dice-btn"
           disabled={!isConnected}
           onClick={actions.onRollDice}
-          className="w-full min-h-[48px] py-3 px-5 rounded-2xl font-extrabold text-sm sm:text-base text-emerald-950 bg-gradient-to-r from-amber-300 via-yellow-300 to-amber-400 hover:from-amber-200 hover:to-yellow-300 active:scale-[0.98] disabled:opacity-50 shadow-lg shadow-amber-950/35 transition inline-flex items-center justify-center gap-2 cursor-pointer"
+          className="w-full min-h-[48px] py-3 px-5 rounded-2xl font-extrabold text-sm sm:text-base text-white bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 hover:from-indigo-400 hover:via-violet-400 hover:to-fuchsia-400 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] disabled:opacity-50 shadow-[0_10px_28px_-6px_rgba(99,102,241,0.75)] border border-white/20 transition inline-flex items-center justify-center gap-2 cursor-pointer"
         >
           <Dices className="w-5 h-5" />
           Tung Xúc Xắc
@@ -848,8 +875,8 @@ export function GameBoard({
 
     if (game.turnPhase === 'MOVING') {
       return (
-        <div className="rounded-2xl bg-emerald-500/20 border border-emerald-300/35 px-3 py-3 text-center text-xs sm:text-sm font-semibold text-emerald-100">
-          🎲 {activePlayer?.name} đang di chuyển quân cờ...
+        <div className="rounded-2xl bg-indigo-500/15 border border-indigo-400/35 px-3 py-2.5 text-center text-xs sm:text-sm font-semibold text-indigo-200">
+          {activePlayer?.name} đang di chuyển quân cờ...
         </div>
       );
     }
@@ -860,10 +887,10 @@ export function GameBoard({
         data-testid="end-turn-btn"
         disabled={!isConnected}
         onClick={actions.onEndTurn}
-        className={`w-full min-h-[48px] py-3 px-5 rounded-2xl font-extrabold text-sm sm:text-base shadow-lg transition inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 ${
+        className={`w-full min-h-[48px] py-3 px-5 rounded-2xl font-extrabold text-sm sm:text-base border border-white/20 shadow-lg hover:-translate-y-0.5 active:translate-y-0 transition inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 ${
           game.hasExtraTurn && !me?.inJail
-            ? 'bg-gradient-to-r from-amber-300 to-yellow-400 hover:from-amber-200 hover:to-yellow-300 text-emerald-950'
-            : 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white'
+            ? 'bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 shadow-amber-950/50'
+            : 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white shadow-emerald-950/50'
         }`}
       >
         {game.hasExtraTurn && !me?.inJail ? (
@@ -879,13 +906,13 @@ export function GameBoard({
         )}
       </button>
     ) : (
-      <div className="rounded-2xl bg-white/10 border border-white/15 px-3 py-3 text-center text-xs sm:text-sm text-emerald-100/85">
-        Đang chờ <strong>{activePlayer?.name}</strong> kết thúc lượt...
+      <div className="rounded-2xl bg-slate-800/65 border border-white/10 px-3 py-2.5 text-center text-xs sm:text-sm text-slate-300">
+        Đang chờ <strong className="text-white">{activePlayer?.name}</strong> kết thúc lượt...
       </div>
     );
   };
 
-  // Danh sách người chơi & tài sản (dùng cho cột phải desktop có cuộn nội bộ & Tab 3 mobile)
+  // HUD Người chơi & Tài sản (dạng chấm màu nhóm đất kiểu Richup.io, đồng bộ Dark Glassmorphism)
   const renderPlayersSection = (mode: 'desktop' | 'mobile') => {
     const isDesktop = mode === 'desktop';
     const showQuickTradePerPlayer = !isDesktop;
@@ -894,24 +921,24 @@ export function GameBoard({
       <section
         className={
           isDesktop
-            ? 'flex-[1.15] min-h-0 bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-white/20 flex flex-col overflow-hidden'
-            : 'bg-white/95 backdrop-blur-md rounded-3xl shadow-xl border border-white/20 p-4 space-y-3'
+            ? 'flex-[1.15] min-h-0 bg-slate-900/75 backdrop-blur-md rounded-2xl shadow-2xl border border-white/10 flex flex-col overflow-hidden'
+            : 'bg-slate-900/75 backdrop-blur-md rounded-2xl shadow-2xl border border-white/10 p-4 space-y-3'
         }
       >
         <div
           className={
             isDesktop
-              ? 'shrink-0 px-3 py-2 border-b border-slate-200/80 bg-slate-50/75 space-y-2'
+              ? 'shrink-0 px-3.5 py-2.5 border-b border-white/10 bg-slate-950/45 space-y-2'
               : 'flex items-center justify-between gap-2'
           }
         >
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <h2 className="text-sm font-extrabold text-slate-900 truncate">
+              <h2 className="text-sm font-extrabold text-white truncate">
                 Người chơi & Tài sản
               </h2>
-              <p className="text-[11px] text-slate-500 truncate">
-                {Object.keys(game.properties).length}/28 ô đã có chủ • Chạm thẻ đất để xem Sổ Đỏ
+              <p className="text-[11px] text-slate-400 truncate">
+                {Object.keys(game.properties).length}/28 ô đã có chủ • Chạm chấm màu xem Sổ Đỏ
               </p>
             </div>
             {!isDesktop && me && !me.isBankrupt && (
@@ -919,22 +946,22 @@ export function GameBoard({
                 type="button"
                 disabled={!canOpenTrade}
                 onClick={() => openTradeWith()}
-                className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-extrabold bg-cyan-600 hover:bg-cyan-500 text-white disabled:bg-slate-200 disabled:text-slate-400 inline-flex items-center gap-1.5 shadow-sm cursor-pointer shrink-0"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-extrabold bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white disabled:opacity-35 inline-flex items-center gap-1.5 shadow-lg cursor-pointer shrink-0"
               >
                 <Handshake className="w-4 h-4" />
-                Tạo giao dịch
+                Giao dịch
               </button>
             )}
           </div>
 
-          {/* Nút thao tác Tài sản (Xây nhà/Thế chấp) & Giao dịch ngay trên đầu cột phải Desktop */}
+          {/* Nút thao tác Tài sản & Giao dịch trên đầu cột phải Desktop */}
           {isDesktop && me && !me.isBankrupt && room.status === 'playing' && (
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 data-testid="open-assets-btn"
                 onClick={() => setShowAssetManager(true)}
-                className="min-h-[36px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition cursor-pointer"
+                className="min-h-[36px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white shadow-md shadow-emerald-950/40 transition cursor-pointer"
               >
                 <Building2 className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">Tài sản ({myOwnedCount})</span>
@@ -945,7 +972,7 @@ export function GameBoard({
                 data-testid="open-trade-btn"
                 disabled={!canOpenTrade}
                 onClick={() => openTradeWith()}
-                className="min-h-[36px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-cyan-600 hover:bg-cyan-500 text-white disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed shadow-sm transition cursor-pointer"
+                className="min-h-[36px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 text-white disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed shadow-md shadow-indigo-950/40 transition cursor-pointer"
               >
                 <Handshake className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">Giao dịch</span>
@@ -971,75 +998,95 @@ export function GameBoard({
               (prop) => prop.ownerId === player.id
             );
 
+            // Gom sổ đỏ theo nhóm màu để hiển thị chấm màu gọn gàng (nhìn biết ngay ai sắp đủ bộ)
+            const ownedColorGroups = COLOR_GROUP_ORDER.map((group) => {
+              const allInGroup = getColorGroupTiles(group);
+              const ownedInGroup = allInGroup.filter(
+                (t) => game.properties[t.id]?.ownerId === player.id
+              );
+              return { group, allInGroup, ownedInGroup };
+            }).filter((g) => g.ownedInGroup.length > 0);
+
+            const ownedStations = ownedProps.filter(
+              (p) => BOARD_TILES[p.tileId]?.type === 'station'
+            );
+            const ownedUtilities = ownedProps.filter(
+              (p) => BOARD_TILES[p.tileId]?.type === 'utility'
+            );
+
             return (
               <div
                 key={player.id}
                 data-testid={`player-wallet-${player.id}`}
                 className={`${
                   isDesktop ? 'p-2.5 rounded-xl' : 'p-3 rounded-2xl'
-                } border-2 transition ${
+                } border transition ${
                   player.isBankrupt
-                    ? 'bg-slate-100 border-slate-200 opacity-55'
+                    ? 'bg-slate-900/40 border-white/5 opacity-45'
                     : isTurn
-                      ? 'bg-amber-50/90 border-amber-400 shadow-sm'
-                      : 'bg-slate-50/70 border-slate-200'
+                      ? 'bg-indigo-500/15 border-indigo-400/60 shadow-[0_0_20px_rgba(99,102,241,0.18)]'
+                      : 'bg-slate-800/60 border-white/10 hover:border-white/15'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-xs font-extrabold text-slate-400 w-4 shrink-0">
-                      #{idx + 1}
-                    </span>
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <div
-                      className={`${
-                        isDesktop ? 'w-8 h-8 rounded-lg text-base' : 'w-9 h-9 rounded-xl text-lg'
-                      } flex items-center justify-center shrink-0 shadow-sm`}
+                      className="relative w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0 shadow-md border border-white/25"
                       style={{
-                        backgroundColor: token.bgSoft,
-                        border: `2px solid ${token.color}`,
+                        backgroundColor: token.color,
+                        boxShadow: isTurn
+                          ? `0 0 14px ${token.color}99`
+                          : `0 4px 10px ${token.color}40`,
                       }}
                     >
-                      {token.icon}
+                      <TokenVectorIcon
+                        tokenId={player.tokenId}
+                        className="w-[18px] h-[18px] stroke-[2.2]"
+                      />
+                      <span className="absolute -top-1 -left-1 text-[9px] font-black font-mono-pin w-4 h-4 rounded-full bg-slate-950 text-slate-300 border border-white/20 flex items-center justify-center">
+                        {idx + 1}
+                      </span>
                     </div>
+
                     <div className="min-w-0">
                       <div className="flex items-center gap-1 flex-wrap">
-                        <span className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                        <span className="text-xs sm:text-sm font-extrabold text-white truncate">
                           {player.name}
                         </span>
                         {isMe && (
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-600 text-white">
+                          <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded-md bg-indigo-500/80 text-white">
                             Bạn
                           </span>
                         )}
                         {player.isBot && (
-                          <span className="inline-flex items-center gap-0.5 text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-purple-600 text-white">
+                          <span className="inline-flex items-center gap-0.5 text-[9.5px] font-extrabold px-1.5 py-0.5 rounded-md bg-violet-500/30 text-violet-200 border border-violet-400/30">
                             <Bot className="w-2.5 h-2.5" />
                             BOT
                           </span>
                         )}
                         {player.isHost && (
-                          <Crown className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                          <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                         )}
                         {player.inJail && (
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">
+                          <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded-md bg-rose-500/25 text-rose-300 border border-rose-400/35">
                             Ở Tù
                           </span>
                         )}
                         {player.isBankrupt && (
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-700 text-white">
+                          <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded-md bg-slate-700 text-slate-300">
                             Phá sản
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] text-slate-500 truncate">
-                        Ô #{player.position}:{' '}
-                        {BOARD_TILES[player.position]?.shortName}
+                      <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                        Ô #{player.position}: {BOARD_TILES[player.position]?.shortName}
                         {player.getOutOfJailCards > 0 &&
-                          ` • 🎫 ${player.getOutOfJailCards} thẻ Ra Tù`}
+                          ` • ${player.getOutOfJailCards} thẻ Ra Tù`}
                       </div>
                     </div>
                   </div>
 
+                  {/* Thanh tiền tệ font lớn tabular-nums */}
                   <div className="text-right shrink-0 relative">
                     {(() => {
                       const walletDelta = floatingByPlayer.get(player.id);
@@ -1051,7 +1098,7 @@ export function GameBoard({
                           aria-hidden="true"
                           className={`animate-money-float pointer-events-none absolute left-1/2 -top-2 z-30 whitespace-nowrap font-mono-pin text-xs font-black px-2 py-0.5 rounded-full border shadow-md ${
                             walletDelta.amount >= 0
-                              ? 'bg-emerald-600 text-white border-emerald-300'
+                              ? 'bg-emerald-500 text-slate-950 border-emerald-200'
                               : 'bg-rose-600 text-white border-rose-300'
                           }`}
                         >
@@ -1062,77 +1109,133 @@ export function GameBoard({
                       );
                     })()}
                     <div
-                      className={`text-sm font-extrabold font-mono-pin ${
-                        player.money < 0 ? 'text-rose-600' : 'text-emerald-700'
+                      className={`text-base font-black font-mono-pin tabular-nums leading-tight ${
+                        player.money < 0 ? 'text-rose-400' : 'text-emerald-400'
                       }`}
                     >
                       {formatMoney(player.money, true)}
                     </div>
-                    <div
-                      className={`text-[10px] font-semibold ${
-                        player.isBot
-                          ? 'text-purple-600'
-                          : player.isConnected
-                            ? 'text-emerald-600'
-                            : 'text-amber-600'
-                      }`}
-                    >
-                      {player.isBot
-                        ? 'AI sẵn sàng'
-                        : player.isConnected
-                          ? 'Trực tuyến'
-                          : 'Mất kết nối'}
+                    <div className="inline-flex items-center justify-end gap-1 text-[10px] font-semibold text-slate-400 mt-0.5">
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          player.isBot
+                            ? 'bg-violet-400'
+                            : player.isConnected
+                              ? 'bg-emerald-400'
+                              : 'bg-amber-400 animate-pulse'
+                        }`}
+                      />
+                      <span>
+                        {ownedProps.length > 0
+                          ? `${ownedProps.length} sổ đỏ`
+                          : player.isBot
+                            ? 'AI sẵn sàng'
+                            : player.isConnected
+                              ? 'Trực tuyến'
+                              : 'Mất kết nối'}
+                      </span>
                     </div>
                   </div>
                 </div>
 
+                {/* Chấm màu sổ đỏ theo nhóm màu (nhìn phát biết ai sắp đủ bộ) */}
                 {ownedProps.length > 0 && (
-                  <div className="mt-1.5 pt-1.5 border-t border-slate-200/70 flex flex-wrap gap-1">
-                    {ownedProps.map((prop) => {
-                      const tile = BOARD_TILES[prop.tileId];
-                      if (!tile) return null;
-                      const dotColor =
-                        tile.type === 'property'
-                          ? COLOR_GROUP_META[tile.colorGroup].hex
-                          : tile.type === 'station'
-                            ? '#334155'
-                            : '#0284C7';
+                  <div className="mt-2 pt-2 border-t border-white/10 flex flex-wrap items-center gap-1.5">
+                    {ownedColorGroups.map(({ group, allInGroup, ownedInGroup }) => {
+                      const meta = COLOR_GROUP_META[group];
+                      const isFullSet = ownedInGroup.length === allInGroup.length;
                       return (
-                        <button
-                          key={tile.id}
-                          type="button"
-                          onClick={() => handleSelectTile(tile.id)}
-                          className={`inline-flex items-center gap-1 text-[10.5px] font-semibold px-2 py-0.5 rounded-full border transition cursor-pointer ${
-                            prop.isMortgaged
-                              ? 'bg-rose-50 border-rose-300 text-rose-700 line-through'
-                              : 'bg-white border-slate-200 hover:border-slate-400 text-slate-700'
+                        <div
+                          key={group}
+                          className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-lg border ${
+                            isFullSet
+                              ? 'bg-white/10 border-white/30'
+                              : 'bg-slate-950/50 border-white/10'
                           }`}
+                          title={`Nhóm ${meta.name}: ${ownedInGroup.length}/${allInGroup.length}`}
                         >
-                          <span
-                            className="w-2 h-2 rounded-full shrink-0"
-                            style={{ backgroundColor: dotColor }}
-                          />
-                          <span>{tile.shortName}</span>
-                          {prop.houses === 5 && <span>🏨</span>}
-                          {prop.houses > 0 && prop.houses < 5 && (
-                            <span className="text-emerald-700 font-extrabold">
-                              ×{prop.houses}🏠
-                            </span>
-                          )}
-                        </button>
+                          {allInGroup.map((tile) => {
+                            const prop = game.properties[tile.id];
+                            const ownedByThis = prop?.ownerId === player.id;
+                            if (!ownedByThis) {
+                              return (
+                                <span
+                                  key={tile.id}
+                                  className="w-2.5 h-2.5 rounded-[3px] border border-white/25 bg-white/5"
+                                  title={`${tile.name} (Chưa sở hữu)`}
+                                />
+                              );
+                            }
+                            return (
+                              <button
+                                key={tile.id}
+                                type="button"
+                                onClick={() => handleSelectTile(tile.id)}
+                                title={`${tile.name}${prop.houses > 0 ? ` (${prop.houses === 5 ? 'Khách sạn' : `${prop.houses} nhà`})` : ''}${prop.isMortgaged ? ' [THẾ CHẤP]' : ''}`}
+                                className={`relative w-3 h-3 rounded-[3px] transition hover:scale-125 cursor-pointer ${
+                                  prop.isMortgaged ? 'opacity-40 ring-1 ring-rose-400' : ''
+                                }`}
+                                style={{
+                                  backgroundColor: meta.hex,
+                                  boxShadow: isFullSet ? `0 0 6px ${meta.hex}aa` : undefined,
+                                }}
+                              >
+                                {prop.houses > 0 && (
+                                  <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-white text-[6px] font-black text-slate-950 flex items-center justify-center leading-none">
+                                    {prop.houses === 5 ? 'H' : prop.houses}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
                       );
                     })}
+
+                    {ownedStations.length > 0 && (
+                      <div className="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg bg-slate-950/50 border border-white/10">
+                        <Bus className="w-3 h-3 text-sky-300" />
+                        {ownedStations.map((prop) => (
+                          <button
+                            key={prop.tileId}
+                            type="button"
+                            onClick={() => handleSelectTile(prop.tileId)}
+                            title={BOARD_TILES[prop.tileId]?.name}
+                            className={`w-2.5 h-2.5 rounded-full bg-sky-400 hover:scale-125 transition cursor-pointer ${
+                              prop.isMortgaged ? 'opacity-35 ring-1 ring-rose-400' : ''
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    )}
+
+                    {ownedUtilities.length > 0 && (
+                      <div className="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg bg-slate-950/50 border border-white/10">
+                        <Zap className="w-3 h-3 text-amber-400" />
+                        {ownedUtilities.map((prop) => (
+                          <button
+                            key={prop.tileId}
+                            type="button"
+                            onClick={() => handleSelectTile(prop.tileId)}
+                            title={BOARD_TILES[prop.tileId]?.name}
+                            className={`w-2.5 h-2.5 rounded-full bg-amber-400 hover:scale-125 transition cursor-pointer ${
+                              prop.isMortgaged ? 'opacity-35 ring-1 ring-rose-400' : ''
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
 
                 {/* Nút mời giao dịch nhanh cho từng đối thủ trên mobile */}
                 {showQuickTradePerPlayer && !isMe && !player.isBankrupt && (
-                  <div className="mt-2.5 pt-2 border-t border-slate-200/60">
+                  <div className="mt-2.5 pt-2 border-t border-white/10">
                     <button
                       type="button"
                       disabled={!canOpenTrade}
                       onClick={() => openTradeWith(player.id)}
-                      className="w-full min-h-[44px] rounded-xl text-xs font-bold text-cyan-800 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 disabled:opacity-45 transition inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="w-full min-h-[44px] rounded-xl text-xs font-bold text-indigo-200 bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/30 disabled:opacity-40 transition inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Handshake className="w-4 h-4" />
                       Gửi đề nghị trao đổi với {player.name}
@@ -1151,23 +1254,26 @@ export function GameBoard({
     <>
       {outgoingTrade && (
         <div
-          className={`flex items-center justify-between gap-2 rounded-2xl border border-cyan-300 bg-cyan-50/95 ${
+          className={`flex items-center justify-between gap-2 rounded-2xl border border-indigo-400/40 bg-indigo-950/85 backdrop-blur-md ${
             compact ? 'px-3 py-1.5 text-xs' : 'px-3.5 py-2.5 text-xs sm:text-sm'
-          } text-cyan-950 shadow shrink-0`}
+          } text-indigo-100 shadow-lg shrink-0`}
         >
-          <span className="font-semibold truncate">
-            🤝 Đang chờ{' '}
-            <strong>
-              {playersById.get(outgoingTrade.toPlayerId)?.name ?? 'đối phương'}
-            </strong>{' '}
-            phản hồi giao dịch...
+          <span className="font-semibold truncate inline-flex items-center gap-1.5">
+            <Handshake className="w-4 h-4 text-indigo-400 shrink-0" />
+            <span>
+              Đang chờ{' '}
+              <strong className="text-white">
+                {playersById.get(outgoingTrade.toPlayerId)?.name ?? 'đối phương'}
+              </strong>{' '}
+              phản hồi giao dịch...
+            </span>
           </span>
           <button
             type="button"
             onClick={actions.onCancelTrade}
             className={`${
               compact ? 'min-h-[30px] px-2.5 py-1' : 'min-h-[38px] px-3 py-1.5'
-            } inline-flex items-center gap-1 rounded-xl bg-white border border-cyan-300 hover:bg-cyan-100 text-cyan-900 font-bold text-xs cursor-pointer shrink-0`}
+            } inline-flex items-center gap-1 rounded-xl bg-white/10 border border-white/15 hover:bg-white/20 text-white font-bold text-xs cursor-pointer shrink-0`}
           >
             <X className="w-3.5 h-3.5" />
             Hủy
@@ -1178,11 +1284,11 @@ export function GameBoard({
       {errorMessage && (
         <div
           role="alert"
-          className={`flex items-center gap-2 rounded-2xl border border-rose-300 bg-rose-50/95 ${
+          className={`flex items-center gap-2 rounded-2xl border border-rose-400/45 bg-rose-950/85 backdrop-blur-md ${
             compact ? 'px-3 py-1.5 text-xs' : 'px-4 py-2.5 text-xs sm:text-sm'
-          } text-rose-800 shadow shrink-0`}
+          } text-rose-100 shadow-lg shrink-0`}
         >
-          <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+          <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
           <span className="font-medium">{errorMessage}</span>
         </div>
       )}
@@ -1192,23 +1298,23 @@ export function GameBoard({
   return (
     <div className="min-h-dvh desktop-viewport-shell flex flex-col pt-safe lg:pt-1.5 pb-20 pb-mobile-nav lg:pb-1.5 px-2 sm:px-3 lg:px-3 overflow-x-hidden touch-scroll">
       <div className="w-full max-w-[1600px] mx-auto flex-1 min-h-0 flex flex-col gap-2 sm:gap-2.5 lg:gap-1.5">
-        {/* Top Header gọn (~46px trên Desktop) */}
-        <header className="shrink-0 bg-white/95 backdrop-blur-md rounded-2xl shadow-lg border border-white/20 px-3 py-1.5 lg:h-[46px] lg:px-3.5 lg:py-1 flex items-center justify-between gap-2">
+        {/* Top Header Glassmorphism gọn (~46px trên Desktop) */}
+        <header className="shrink-0 bg-slate-900/75 backdrop-blur-md rounded-2xl shadow-2xl border border-white/10 px-3 py-1.5 lg:h-[46px] lg:px-3.5 lg:py-1 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-            <span className="font-mono-pin text-xs sm:text-sm font-extrabold tracking-widest px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-xl bg-amber-100 text-emerald-950 border border-amber-300 shrink-0">
+            <span className="font-mono-pin text-xs sm:text-sm font-extrabold tracking-widest px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-xl bg-indigo-500/20 text-indigo-200 border border-indigo-400/40 shrink-0">
               {room.code}
             </span>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 sm:gap-2">
-                <h1 className="text-xs sm:text-sm lg:text-base font-extrabold text-slate-900 truncate">
+                <h1 className="text-xs sm:text-sm lg:text-base font-extrabold text-white truncate">
                   Cờ Tỷ Phú VN
                 </h1>
-                <span className="text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
+                <span className="text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 shrink-0">
                   Lượt #{game.turnNumber}
                 </span>
                 <span
                   className={`inline-flex items-center gap-1 text-xs font-semibold shrink-0 ${
-                    isConnected ? 'text-emerald-600' : 'text-amber-600'
+                    isConnected ? 'text-emerald-400' : 'text-amber-400'
                   }`}
                 >
                   {isConnected ? (
@@ -1221,11 +1327,11 @@ export function GameBoard({
                   </span>
                 </span>
                 <span className="hidden xl:inline text-[11px] text-slate-400 truncate">
-                  • Bấm bất kỳ ô đất nào để xem Sổ Đỏ
+                  • Bấm từng ô đất để xem Sổ Đỏ
                 </span>
               </div>
               {me && (
-                <div className="lg:hidden relative inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 font-mono-pin">
+                <div className="lg:hidden relative inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-400 font-mono-pin">
                   <span>
                     Ví bạn: {formatMoney(me.money, true)} • {myOwnedCount} sổ đỏ
                   </span>
@@ -1238,7 +1344,7 @@ export function GameBoard({
                         aria-hidden="true"
                         className={`animate-money-float pointer-events-none absolute left-20 -top-2 z-30 whitespace-nowrap font-mono-pin text-[11px] font-black px-1.5 py-0.5 rounded-full border shadow ${
                           myDelta.amount >= 0
-                            ? 'bg-emerald-600 text-white border-emerald-300'
+                            ? 'bg-emerald-500 text-slate-950 border-emerald-200'
                             : 'bg-rose-600 text-white border-rose-300'
                         }`}
                       >
@@ -1254,7 +1360,6 @@ export function GameBoard({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {/* Nút Bật/Tắt Âm thanh Web Audio */}
             <button
               type="button"
               data-testid="sound-toggle-btn"
@@ -1263,8 +1368,8 @@ export function GameBoard({
               title={soundEnabled ? 'Đang bật âm thanh (nhấn để tắt)' : 'Đang tắt âm thanh (nhấn để bật)'}
               className={`min-w-[44px] min-h-[44px] lg:min-w-[36px] lg:min-h-[34px] px-2.5 rounded-xl border inline-flex items-center justify-center gap-1.5 text-xs font-bold transition cursor-pointer ${
                 soundEnabled
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100'
-                  : 'bg-slate-100 border-slate-200 text-slate-500 hover:bg-slate-200'
+                  ? 'bg-indigo-500/20 border-indigo-400/35 text-indigo-200 hover:bg-indigo-500/30'
+                  : 'bg-slate-800/80 border-white/10 text-slate-400 hover:bg-slate-800'
               }`}
             >
               {soundEnabled ? (
@@ -1281,7 +1386,7 @@ export function GameBoard({
               type="button"
               onClick={onLeaveRoom}
               aria-label="Rời phòng"
-              className="min-w-[44px] min-h-[44px] lg:min-w-[36px] lg:min-h-[34px] inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-xs font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition cursor-pointer shrink-0"
+              className="min-w-[44px] min-h-[44px] lg:min-w-[36px] lg:min-h-[34px] inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-xs font-semibold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-400/30 transition cursor-pointer shrink-0"
             >
               <LogOut className="w-4 h-4" />
               <span className="hidden sm:inline">Rời phòng</span>
@@ -1289,24 +1394,23 @@ export function GameBoard({
           </div>
         </header>
 
-        {/* Mobile banners (Desktop sẽ hiển thị trong cột phải để không làm đẩy chiều cao bàn cờ) */}
+        {/* Mobile banners */}
         {(outgoingTrade || errorMessage) && (
           <div className="lg:hidden space-y-2">{renderStatusBanners(false)}</div>
         )}
 
         {/* MAIN LAYOUT: Desktop 2-col fit 100dvh / Mobile 4-Tab Views cuộn dọc tự nhiên */}
         <div className="flex-1 min-h-0 flex flex-col lg:flex-row lg:items-stretch lg:justify-center gap-2.5 sm:gap-3">
-          {/* TAB 1 (Mobile) & CỘT TRÁI (Desktop): BÀN CỜ VUÔNG 11x11 */}
+          {/* TAB 1 (Mobile) & CỘT TRÁI (Desktop): BÀN CỜ VUÔNG 11x11 MODERN DARK */}
           <div
             className={`${
               mobileNav === 'board' ? 'flex' : 'hidden lg:flex'
             } flex-col lg:shrink-0 lg:items-center lg:justify-center gap-2.5`}
           >
-            {/* Khung bàn cờ gỗ sồi cao cấp: hình vuông chuẩn min(62vw, calc(100dvh - 64px)) trên Desktop */}
-            <div className="board-square-viewport board-oak-frame mx-auto rounded-2xl p-[5px] sm:p-2 flex">
+            <div className="board-square-viewport board-modern-shell mx-auto rounded-2xl p-1 sm:p-1.5 flex">
               <div
                 data-testid="monopoly-board-grid"
-                className="board-inner-tray w-full h-full grid gap-[1.5px] sm:gap-[3px] p-[2.5px] sm:p-1 rounded-xl sm:rounded-2xl"
+                className="board-modern-grid w-full h-full grid gap-[1.5px] sm:gap-[2.5px] p-[2px] sm:p-1 rounded-xl sm:rounded-2xl"
                 style={{
                   gridTemplateColumns: '1.4fr repeat(9, minmax(0, 1fr)) 1.4fr',
                   gridTemplateRows: '1.4fr repeat(9, minmax(0, 1fr)) 1.4fr',
@@ -1317,9 +1421,6 @@ export function GameBoard({
                   const ownership = game.properties[tile.id];
                   const owner = ownership
                     ? playersById.get(ownership.ownerId)
-                    : undefined;
-                  const ownerIcon = owner
-                    ? getTokenOption(owner.tokenId).icon
                     : undefined;
                   const playersHere =
                     tokensByTile.get(tile.id) ?? EMPTY_TILE_TOKENS;
@@ -1337,7 +1438,6 @@ export function GameBoard({
                       side={side}
                       ownerColor={owner?.color}
                       ownerName={owner?.name}
-                      ownerIcon={ownerIcon}
                       houses={ownership?.houses ?? 0}
                       isMortgaged={Boolean(ownership?.isMortgaged)}
                       isHighlighted={highlightedTileId === tile.id}
@@ -1349,203 +1449,116 @@ export function GameBoard({
                   );
                 })}
 
-                {/* CENTER ARENA (9x9): Mặt nỉ xanh rêu thẫm #0B2822 + viền chỉ vàng #D4AF37 + 2 chồng bài đặt chéo */}
+                {/* CENTER ARENA (9x9): 3 tầng Flexbox sạch sẽ, KHÔNG dùng absolute đè chữ */}
                 <div
                   style={{ gridRow: '2 / 11', gridColumn: '2 / 11' }}
-                  className="board-felt-center rounded-lg sm:rounded-2xl p-1.5 sm:p-3 flex flex-col justify-between gap-1 sm:gap-1.5 text-white overflow-hidden relative min-h-0"
+                  className="board-modern-center rounded-lg sm:rounded-2xl p-2 sm:p-3 flex flex-col justify-between gap-1.5 sm:gap-2 text-slate-100 overflow-hidden min-h-0"
                 >
-                  {/* Hoa văn góc chỉ vàng ánh kim */}
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute top-1.5 left-1.5 w-3.5 h-3.5 border-t-2 border-l-2 border-[#D4AF37]/75 rounded-tl-sm"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute top-1.5 right-1.5 w-3.5 h-3.5 border-t-2 border-r-2 border-[#D4AF37]/75 rounded-tr-sm"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute bottom-1.5 left-1.5 w-3.5 h-3.5 border-b-2 border-l-2 border-[#D4AF37]/75 rounded-bl-sm"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute bottom-1.5 right-1.5 w-3.5 h-3.5 border-b-2 border-r-2 border-[#D4AF37]/75 rounded-br-sm"
-                  />
+                  {/* TẦNG 1: Thanh trạng thái lượt + 2 biểu tượng chồng bài nhỏ gọn ở 2 góc trên + Xúc xắc 3D */}
+                  <div className="shrink-0 flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-1.5">
+                      {/* Biểu tượng chồng bài Cơ Hội gọn ở góc trên-trái */}
+                      <div
+                        data-testid="deck-chance"
+                        title={`Chồng bài Cơ Hội còn ${game.chanceDeck.length} thẻ`}
+                        className={`shrink-0 inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-xl border text-[10px] sm:text-[11px] font-bold transition ${
+                          game.turnPhase === 'CARD_EFFECT' &&
+                          game.activeCard?.card.deck === 'chance'
+                            ? 'bg-amber-500/30 border-amber-300 text-amber-100 shadow-[0_0_12px_rgba(245,158,11,0.5)]'
+                            : 'bg-amber-500/15 border-amber-400/30 text-amber-300'
+                        }`}
+                      >
+                        <HelpCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span className="hidden xl:inline">Cơ Hội</span>
+                        <span className="font-mono-pin">{game.chanceDeck.length}</span>
+                      </div>
 
-                  {/* Turn Header Banner */}
-                  <div className="relative z-10 shrink-0 flex items-center justify-between gap-1.5 bg-[#061814]/80 border border-[#D4AF37]/40 rounded-xl sm:rounded-2xl px-2 py-1 sm:px-3 sm:py-1.5 shadow-md">
-                    <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                      {activePlayer && (
-                        <span
-                          className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg sm:rounded-xl flex items-center justify-center text-xs sm:text-base border border-amber-200/70 shrink-0 shadow-md"
-                          style={{
-                            backgroundColor: activePlayer.color,
-                            boxShadow: `0 0 10px ${activePlayer.color}80`,
-                          }}
-                        >
-                          {getTokenOption(activePlayer.tokenId).icon}
-                        </span>
-                      )}
-                      <div className="min-w-0 text-left">
-                        <div className="flex items-center gap-1">
-                          <span className="text-[11px] sm:text-xs xl:text-sm font-extrabold text-amber-50 truncate">
-                            {activePlayer?.name ?? '...'}
+                      {/* Thanh trạng thái lượt ở giữa */}
+                      <div className="min-w-0 flex-1 flex items-center justify-center gap-1.5 sm:gap-2 bg-slate-900/80 border border-white/10 rounded-xl px-2 py-1">
+                        {activePlayer && (
+                          <span
+                            className="w-5 h-5 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center text-white border border-white/25 shrink-0 shadow"
+                            style={{
+                              backgroundColor: activePlayer.color,
+                              boxShadow: `0 0 10px ${activePlayer.color}66`,
+                            }}
+                          >
+                            <TokenVectorIcon
+                              tokenId={activePlayer.tokenId}
+                              className="w-3 h-3 sm:w-3.5 sm:h-3.5"
+                            />
                           </span>
-                          {activePlayer?.isBot && (
-                            <span className="text-[8px] sm:text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-purple-500 text-white shrink-0">
-                              BOT
+                        )}
+                        <div className="min-w-0 text-left">
+                          <div className="flex items-center gap-1">
+                            <span className="text-[11px] sm:text-xs font-extrabold text-white truncate">
+                              {activePlayer?.name ?? '...'}
                             </span>
-                          )}
-                          {isMyTurn && (
-                            <span className="text-[8px] sm:text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-gradient-to-r from-amber-300 to-yellow-400 text-emerald-950 shrink-0 shadow-sm">
-                              Lượt bạn
-                            </span>
-                          )}
+                            {activePlayer?.isBot && (
+                              <span className="text-[8px] sm:text-[9px] font-extrabold uppercase px-1 py-0.5 rounded bg-violet-500/40 text-violet-200 shrink-0">
+                                BOT
+                              </span>
+                            )}
+                            {isMyTurn && (
+                              <span className="text-[8px] sm:text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-indigo-500 text-white shrink-0">
+                                Lượt bạn
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[9px] sm:text-[10.5px] text-slate-400 truncate leading-tight">
+                            {getPhaseLabel(game.turnPhase)}
+                          </div>
                         </div>
-                        <div className="text-[9px] sm:text-[11px] text-amber-200/80 truncate">
-                          {getPhaseLabel(game.turnPhase)}
-                        </div>
                       </div>
-                    </div>
 
-                    <div className="hidden sm:flex items-center gap-1.5 shrink-0">
-                      <span className="text-[10px] xl:text-[11px] font-bold px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-200 border border-[#D4AF37]/45">
-                        Cờ Tỷ Phú VN
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Khu vực giữa: 2 chồng bài đặt chéo + Xúc xắc 3D + Hành động */}
-                  <div className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center gap-1.5 sm:gap-2 py-0.5 overflow-visible">
-                    {/* Chồng bài CƠ HỘI đặt chéo góc trái (Desktop & Tablet) */}
-                    <div
-                      data-testid="deck-chance"
-                      aria-label={`Chồng bài Cơ Hội còn ${game.chanceDeck.length} thẻ`}
-                      className={`hidden sm:flex flex-col items-center justify-between deck-stack-chance absolute left-2 xl:left-3 top-1.5 xl:top-2.5 w-[64px] h-[86px] xl:w-[78px] xl:h-[104px] rounded-xl p-1.5 -rotate-[14deg] select-none pointer-events-none transition-transform duration-300 ${
-                        game.turnPhase === 'CARD_EFFECT' &&
-                        game.activeCard?.card.deck === 'chance'
-                          ? 'scale-110 ring-2 ring-amber-200'
-                          : ''
-                      }`}
-                    >
-                      <div className="w-full h-full rounded-lg border border-amber-200/75 flex flex-col items-center justify-between py-1 px-0.5 bg-black/10">
-                        <span className="text-[7px] xl:text-[8px] font-black uppercase tracking-widest text-amber-100 leading-none">
-                          CƠ HỘI
-                        </span>
-                        <span className="text-2xl xl:text-3xl font-black text-amber-50 leading-none drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]">
-                          ?
-                        </span>
-                        <span className="text-[8px] xl:text-[9px] font-mono-pin font-extrabold px-1.5 py-[1px] rounded-full bg-amber-950/70 text-amber-200 leading-none">
-                          {game.chanceDeck.length} thẻ
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Chồng bài KHÍ VẬN đặt chéo góc phải (Desktop & Tablet) */}
-                    <div
-                      data-testid="deck-chest"
-                      aria-label={`Chồng bài Khí Vận còn ${game.communityChestDeck.length} thẻ`}
-                      className={`hidden sm:flex flex-col items-center justify-between deck-stack-chest absolute right-2 xl:right-3 top-1.5 xl:top-2.5 w-[64px] h-[86px] xl:w-[78px] xl:h-[104px] rounded-xl p-1.5 rotate-[14deg] select-none pointer-events-none transition-transform duration-300 ${
-                        game.turnPhase === 'CARD_EFFECT' &&
-                        game.activeCard?.card.deck === 'community_chest'
-                          ? 'scale-110 ring-2 ring-sky-200'
-                          : ''
-                      }`}
-                    >
-                      <div className="w-full h-full rounded-lg border border-sky-200/75 flex flex-col items-center justify-between py-1 px-0.5 bg-black/10">
-                        <span className="text-[7px] xl:text-[8px] font-black uppercase tracking-widest text-sky-50 leading-none">
-                          KHÍ VẬN
-                        </span>
-                        <svg
-                          viewBox="0 0 36 30"
-                          className="w-7 h-6 xl:w-8 xl:h-7 drop-shadow-[0_2px_4px_rgba(0,0,0,0.45)]"
-                          aria-hidden="true"
-                        >
-                          <rect
-                            x="4"
-                            y="11"
-                            width="28"
-                            height="15"
-                            rx="2.5"
-                            fill="#f59e0b"
-                            stroke="#fef08a"
-                            strokeWidth="2"
-                          />
-                          <path
-                            d="M4 12 C4 5, 32 5, 32 12 Z"
-                            fill="#fbbf24"
-                            stroke="#fef08a"
-                            strokeWidth="2"
-                          />
-                          <rect x="15" y="12" width="6" height="6" rx="1" fill="#fef08a" />
-                          <circle cx="18" cy="15" r="1.4" fill="#78350f" />
-                        </svg>
-                        <span className="text-[8px] xl:text-[9px] font-mono-pin font-extrabold px-1.5 py-[1px] rounded-full bg-sky-950/75 text-sky-100 leading-none">
-                          {game.communityChestDeck.length} thẻ
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* 2 chồng bài mini đặt chéo góc dưới cho màn hình điện thoại (< sm) */}
-                    <div
-                      aria-hidden="true"
-                      className="sm:hidden deck-stack-chance absolute left-1.5 bottom-1 w-10 h-[50px] rounded-lg p-[2px] -rotate-[14deg] pointer-events-none opacity-90"
-                    >
-                      <div className="w-full h-full rounded-[5px] border border-amber-200/70 flex flex-col items-center justify-center bg-black/10">
-                        <span className="text-[5.5px] font-black text-amber-100 leading-none">
-                          CƠ HỘI
-                        </span>
-                        <span className="text-sm font-black text-white leading-none my-0.5">
-                          ?
-                        </span>
-                        <span className="text-[6px] font-mono-pin font-bold text-amber-100 leading-none">
-                          {game.chanceDeck.length}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div
-                      aria-hidden="true"
-                      className="sm:hidden deck-stack-chest absolute right-1.5 bottom-1 w-10 h-[50px] rounded-lg p-[2px] rotate-[14deg] pointer-events-none opacity-90"
-                    >
-                      <div className="w-full h-full rounded-[5px] border border-sky-200/70 flex flex-col items-center justify-center bg-black/10">
-                        <span className="text-[5.5px] font-black text-sky-50 leading-none">
-                          KHÍ VẬN
-                        </span>
-                        <span className="text-xs leading-none my-0.5">🎁</span>
-                        <span className="text-[6px] font-mono-pin font-bold text-sky-100 leading-none">
+                      {/* Biểu tượng chồng bài Khí Vận gọn ở góc trên-phải */}
+                      <div
+                        data-testid="deck-chest"
+                        title={`Chồng bài Khí Vận còn ${game.communityChestDeck.length} thẻ`}
+                        className={`shrink-0 inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-xl border text-[10px] sm:text-[11px] font-bold transition ${
+                          game.turnPhase === 'CARD_EFFECT' &&
+                          game.activeCard?.card.deck === 'community_chest'
+                            ? 'bg-sky-500/30 border-sky-300 text-sky-100 shadow-[0_0_12px_rgba(56,189,248,0.5)]'
+                            : 'bg-sky-500/15 border-sky-400/30 text-sky-300'
+                        }`}
+                      >
+                        <Gift className="w-3.5 h-3.5 shrink-0" />
+                        <span className="hidden xl:inline">Khí Vận</span>
+                        <span className="font-mono-pin">
                           {game.communityChestDeck.length}
                         </span>
                       </div>
                     </div>
 
-                    {/* Xúc xắc 3D + Thông báo lượt + Nút hành động */}
-                    <div className="relative z-20 flex flex-col items-center justify-center gap-1 sm:gap-1.5 w-full max-w-[330px] xl:max-w-[390px] px-1">
+                    {/* 2 viên xúc xắc 3D bo tròn bóng bẩy + thông báo trạng thái ngắn */}
+                    <div className="flex flex-col items-center justify-center gap-1 pt-0.5">
                       <DiceDisplay
                         lastDice={game.lastDice}
                         isRolling={isRollingAnim || game.turnPhase === 'MOVING'}
                         compact={false}
                       />
-
                       <p
                         data-testid="turn-status-message"
-                        className="text-[10px] sm:text-xs text-amber-100/95 text-center font-medium line-clamp-2 px-2 drop-shadow-sm"
+                        className="text-[10px] sm:text-xs text-slate-300 text-center font-medium line-clamp-2 max-w-md px-2"
                       >
                         {game.statusMessage}
                       </p>
-
-                      <div className="hidden sm:block w-full">
-                        {renderActionPanel(false)}
-                      </div>
                     </div>
                   </div>
 
-                  {/* Desktop Center Game Log (giữ gọn ở nửa dưới vùng trung tâm) */}
-                  <div className="relative z-10 hidden sm:block shrink-0">
+                  {/* TẦNG 2: Thẻ hành động nổi bật ở giữa (Desktop & Tablet) */}
+                  <div className="hidden sm:flex flex-1 min-h-0 items-center justify-center w-full">
+                    <div className="w-full max-w-md">
+                      {renderActionPanel(false)}
+                    </div>
+                  </div>
+
+                  {/* TẦNG 3: Khung Lịch sử ván đấu gọn gàng, nền tối trong suốt */}
+                  <div className="hidden sm:block shrink-0">
                     <GameLogPanel
                       logs={game.logs}
                       variant="center"
-                      heightClass="h-[88px] xl:h-[118px]"
+                      heightClass="h-[92px] xl:h-[124px]"
                     />
                   </div>
                 </div>
@@ -1553,18 +1566,17 @@ export function GameBoard({
             </div>
 
             {/* Mobile Thumb-Friendly Action Dock (< sm) */}
-            <div className="sm:hidden bg-[#071f1a]/95 backdrop-blur-md rounded-2xl border border-[#D4AF37]/40 p-3 shadow-xl space-y-2.5">
-              <div className="flex items-center justify-between text-xs text-emerald-200">
+            <div className="sm:hidden bg-slate-900/80 backdrop-blur-md rounded-2xl border border-white/10 p-3 shadow-2xl space-y-2.5">
+              <div className="flex items-center justify-between text-xs text-slate-400">
                 <span>
                   Lượt của <strong className="text-white">{activePlayer?.name}</strong>
                 </span>
-                <span className="font-semibold text-amber-300">
+                <span className="font-semibold text-indigo-300">
                   {getPhaseLabel(game.turnPhase)}
                 </span>
               </div>
               {renderActionPanel(true)}
 
-              {/* Dòng tóm tắt sự kiện mới nhất ngay trên Tab Bàn cờ */}
               {latestLog && (
                 <button
                   type="button"
@@ -1572,12 +1584,13 @@ export function GameBoard({
                     setMobileNav('social');
                     setMobileSocialSubTab('log');
                   }}
-                  className="w-full min-h-[44px] rounded-xl bg-black/25 border border-emerald-400/20 px-3 py-2 flex items-center justify-between gap-2 text-left text-xs text-emerald-100/90 cursor-pointer"
+                  className="w-full min-h-[44px] rounded-xl bg-slate-950/60 border border-white/10 px-3 py-2 flex items-center justify-between gap-2 text-left text-xs text-slate-300 cursor-pointer"
                 >
-                  <span className="truncate">
-                    📜 {latestLog.text}
+                  <span className="inline-flex items-center gap-1.5 truncate">
+                    <ScrollText className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                    <span className="truncate">{latestLog.text}</span>
                   </span>
-                  <span className="shrink-0 text-[10px] font-bold text-amber-300">
+                  <span className="shrink-0 text-[10px] font-bold text-indigo-300">
                     Xem log
                   </span>
                 </button>
@@ -1591,20 +1604,20 @@ export function GameBoard({
               data-testid="mobile-assets-view"
               className={`${
                 mobileNav === 'assets' ? 'block' : 'hidden'
-              } lg:hidden bg-white/95 backdrop-blur-md rounded-3xl shadow-xl border border-white/20 p-4 space-y-3`}
+              } lg:hidden bg-slate-900/75 backdrop-blur-md rounded-2xl shadow-2xl border border-white/10 p-4 space-y-3`}
             >
-              <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div className="flex items-center justify-between border-b border-white/10 pb-3">
                 <div>
-                  <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                    <Building2 className="w-5 h-5 text-emerald-600" />
+                  <h2 className="text-base font-extrabold text-white flex items-center gap-2">
+                    <Building2 className="w-5 h-5 text-emerald-400" />
                     Tài sản của tôi
                   </h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="text-xs text-slate-400 mt-0.5">
                     Số dư:{' '}
                     <strong
-                      className={
-                        me.money < 0 ? 'text-rose-600' : 'text-emerald-700'
-                      }
+                      className={`font-mono-pin ${
+                        me.money < 0 ? 'text-rose-400' : 'text-emerald-400'
+                      }`}
                     >
                       {formatMoney(me.money)}
                     </strong>{' '}
@@ -1648,14 +1661,14 @@ export function GameBoard({
               mobileNav === 'social' ? 'block' : 'hidden'
             } lg:hidden space-y-3`}
           >
-            <div className="grid grid-cols-2 p-1 rounded-2xl bg-emerald-950/80 border border-emerald-500/30">
+            <div className="grid grid-cols-2 p-1 rounded-2xl bg-slate-900/80 border border-white/10">
               <button
                 type="button"
                 onClick={() => setMobileSocialSubTab('log')}
                 className={`min-h-[44px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                   mobileSocialSubTab === 'log'
-                    ? 'bg-white text-emerald-950 shadow'
-                    : 'text-emerald-100/85'
+                    ? 'bg-indigo-500 text-white shadow-md'
+                    : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 <ScrollText className="w-4 h-4" />
@@ -1669,8 +1682,8 @@ export function GameBoard({
                 }}
                 className={`relative min-h-[44px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                   mobileSocialSubTab === 'chat'
-                    ? 'bg-white text-emerald-950 shadow'
-                    : 'text-emerald-100/85'
+                    ? 'bg-indigo-500 text-white shadow-md'
+                    : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 <MessageCircle className="w-4 h-4" />
@@ -1699,7 +1712,7 @@ export function GameBoard({
             )}
           </div>
 
-          {/* CỘT PHẢI (Desktop lg+): Người chơi & Tài sản (cuộn độc lập) + Chat gọn gàng (cuộn độc lập) */}
+          {/* CỘT PHẢI (Desktop lg+): HUD Người chơi & Tài sản + Khung Chat Dark Mode */}
           <aside className="hidden lg:flex lg:flex-col flex-1 min-w-[320px] max-w-[520px] min-h-0 gap-2">
             {(outgoingTrade || errorMessage) && renderStatusBanners(true)}
 
@@ -1720,11 +1733,11 @@ export function GameBoard({
         </div>
       </div>
 
-      {/* MOBILE BOTTOM NAVIGATION BAR (4 Khu vực, chiều cao >= 56px, nút >= 44px) */}
+      {/* MOBILE BOTTOM NAVIGATION BAR (Dark Glassmorphism) */}
       <nav
         data-testid="mobile-bottom-nav"
         aria-label="Điều hướng chính trên điện thoại"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-emerald-950/95 backdrop-blur-lg border-t border-emerald-500/35 px-2 pt-1.5 pb-safe shadow-2xl"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-950/90 backdrop-blur-xl border-t border-white/10 px-2 pt-1.5 pb-safe shadow-2xl"
       >
         <div className="grid grid-cols-4 gap-1 max-w-lg mx-auto">
           <button
@@ -1733,8 +1746,8 @@ export function GameBoard({
             onClick={() => setMobileNav('board')}
             className={`min-h-[52px] rounded-2xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition cursor-pointer ${
               mobileNav === 'board'
-                ? 'bg-amber-400 text-emerald-950 shadow'
-                : 'text-emerald-100/80 hover:bg-white/10'
+                ? 'bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-950/60'
+                : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
             }`}
           >
             <LayoutGrid className="w-5 h-5" />
@@ -1747,8 +1760,8 @@ export function GameBoard({
             onClick={() => setMobileNav('assets')}
             className={`relative min-h-[52px] rounded-2xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition cursor-pointer ${
               mobileNav === 'assets'
-                ? 'bg-amber-400 text-emerald-950 shadow'
-                : 'text-emerald-100/80 hover:bg-white/10'
+                ? 'bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-950/60'
+                : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
             }`}
           >
             <Building2 className="w-5 h-5" />
@@ -1759,8 +1772,8 @@ export function GameBoard({
               <span
                 className={`absolute top-1 right-2.5 text-[9px] font-extrabold px-1.5 rounded-full ${
                   mobileNav === 'assets'
-                    ? 'bg-emerald-950 text-amber-300'
-                    : 'bg-emerald-500 text-white'
+                    ? 'bg-slate-950/80 text-white'
+                    : 'bg-emerald-500 text-slate-950'
                 }`}
               >
                 {myOwnedCount}
@@ -1774,8 +1787,8 @@ export function GameBoard({
             onClick={() => setMobileNav('trade')}
             className={`min-h-[52px] rounded-2xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition cursor-pointer ${
               mobileNav === 'trade'
-                ? 'bg-amber-400 text-emerald-950 shadow'
-                : 'text-emerald-100/80 hover:bg-white/10'
+                ? 'bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-950/60'
+                : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
             }`}
           >
             <Handshake className="w-5 h-5" />
@@ -1794,8 +1807,8 @@ export function GameBoard({
             }}
             className={`relative min-h-[52px] rounded-2xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition cursor-pointer ${
               mobileNav === 'social'
-                ? 'bg-amber-400 text-emerald-950 shadow'
-                : 'text-emerald-100/80 hover:bg-white/10'
+                ? 'bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-950/60'
+                : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
             }`}
           >
             <MessageCircle className="w-5 h-5" />
@@ -1804,7 +1817,7 @@ export function GameBoard({
               <span
                 data-testid="unread-chat-dot"
                 aria-label={`${unreadChatCount} tin nhắn mới`}
-                className="absolute top-1.5 right-3 w-3 h-3 rounded-full bg-rose-500 ring-2 ring-emerald-950"
+                className="absolute top-1.5 right-3 w-3 h-3 rounded-full bg-rose-500 ring-2 ring-slate-950"
               />
             )}
           </button>
@@ -1896,24 +1909,26 @@ export function GameBoard({
             aria-label="Chi tiết thẻ bài"
           >
             <div
-              className={`w-full rounded-t-3xl shadow-2xl border-t-2 p-5 pb-safe space-y-4 animate-sheet-up ${
+              className={`w-full rounded-t-3xl shadow-2xl border-t-2 p-5 pb-safe space-y-4 animate-sheet-up bg-slate-900/95 backdrop-blur-xl text-slate-100 ${
                 game.activeCard.card.deck === 'chance'
-                  ? 'bg-gradient-to-b from-amber-50 to-white border-amber-400'
-                  : 'bg-gradient-to-b from-sky-50 to-white border-sky-400'
+                  ? 'border-amber-400'
+                  : 'border-sky-400'
               }`}
             >
-              <div className="w-10 h-1 rounded-full bg-slate-300 mx-auto" />
+              <div className="w-10 h-1 rounded-full bg-white/20 mx-auto" />
               <div className="flex items-start justify-between gap-2">
                 <span
                   className={`inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider px-3 py-1 rounded-full ${
                     game.activeCard.card.deck === 'chance'
-                      ? 'bg-amber-400 text-emerald-950'
-                      : 'bg-sky-600 text-white'
+                      ? 'bg-amber-500/25 text-amber-300 border border-amber-400/40'
+                      : 'bg-sky-500/25 text-sky-300 border border-sky-400/40'
                   }`}
                 >
-                  <span>
-                    {game.activeCard.card.deck === 'chance' ? '❓' : '🎁'}
-                  </span>
+                  {game.activeCard.card.deck === 'chance' ? (
+                    <HelpCircle className="w-3.5 h-3.5" />
+                  ) : (
+                    <Gift className="w-3.5 h-3.5" />
+                  )}
                   <span>
                     {game.activeCard.card.deck === 'chance'
                       ? 'Thẻ Cơ Hội'
@@ -1928,17 +1943,17 @@ export function GameBoard({
                     )
                   }
                   aria-label="Thu gọn thẻ bài"
-                  className="min-w-[44px] min-h-[44px] -mt-2 -mr-2 rounded-full hover:bg-slate-200/70 text-slate-500 flex items-center justify-center cursor-pointer"
+                  className="min-w-[44px] min-h-[44px] -mt-2 -mr-2 rounded-full hover:bg-white/10 text-slate-400 flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
               <div className="space-y-2">
-                <h3 className="text-xl font-extrabold text-slate-900 leading-tight">
+                <h3 className="text-xl font-extrabold text-white leading-tight">
                   {game.activeCard.card.title}
                 </h3>
-                <p className="text-sm text-slate-700 leading-relaxed">
+                <p className="text-sm text-slate-300 leading-relaxed">
                   {game.activeCard.card.description}
                 </p>
               </div>
@@ -1948,14 +1963,14 @@ export function GameBoard({
                   type="button"
                   disabled={!isConnected}
                   onClick={actions.onResolveCard}
-                  className="w-full min-h-[48px] py-3 px-4 rounded-2xl font-extrabold text-sm text-emerald-950 bg-gradient-to-r from-amber-300 to-yellow-400 hover:from-amber-200 hover:to-yellow-300 shadow-lg inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  className="w-full min-h-[48px] py-3 px-4 rounded-2xl font-extrabold text-sm text-white bg-gradient-to-r from-indigo-500 via-violet-500 to-purple-500 hover:from-indigo-400 hover:to-purple-400 shadow-lg inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   <Sparkles className="w-5 h-5" />
                   Áp dụng thẻ bài
                 </button>
               ) : (
-                <div className="rounded-xl bg-slate-100 py-3 px-4 text-center text-xs font-semibold text-slate-600">
-                  Đang chờ <strong>{activePlayer?.name}</strong> áp dụng thẻ...
+                <div className="rounded-xl bg-slate-800/80 border border-white/10 py-3 px-4 text-center text-xs font-semibold text-slate-300">
+                  Đang chờ <strong className="text-white">{activePlayer?.name}</strong> áp dụng thẻ...
                 </div>
               )}
             </div>

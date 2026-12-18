@@ -11,6 +11,7 @@ import {
 import { BOARD_TILES, GAME_CONFIG, PLAYER_TOKENS } from '@shared/boardData';
 import type { PlayerTokenId } from '@shared/types';
 import { InstallAppButton, IosInstallBanner } from './InstallAppBanner';
+import { TokenVectorIcon } from './TokenVectorIcon';
 
 interface HomeScreenProps {
   playerName: string;
@@ -74,24 +75,24 @@ export function HomeScreen({
       <div className="w-full max-w-4xl">
         {/* Top Hero Header */}
         <header className="text-center mb-5 sm:mb-8">
-          <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-900/80 border border-emerald-500/30 text-emerald-100 text-xs sm:text-sm font-medium mb-3.5 shadow-sm backdrop-blur-sm">
+          <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900/75 border border-white/10 text-slate-300 text-xs sm:text-sm font-medium mb-3.5 shadow-lg backdrop-blur-md">
             <Radio className="w-3.5 h-3.5 text-emerald-400" />
             <span>P2P WebRTC Sẵn Sàng</span>
-            <span className="text-emerald-500">•</span>
+            <span className="text-slate-600">•</span>
             <span>{BOARD_TILES.length} ô Việt Nam</span>
-            <span className="text-emerald-500">•</span>
+            <span className="text-slate-600">•</span>
             <span>
               {GAME_CONFIG.MIN_PLAYERS}–{GAME_CONFIG.MAX_PLAYERS} người / AI Bot
             </span>
           </div>
 
-          <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white drop-shadow-sm">
+          <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-white drop-shadow-sm">
             CỜ TỶ PHÚ{' '}
-            <span className="bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 bg-clip-text text-transparent">
+            <span className="bg-gradient-to-r from-indigo-400 via-violet-400 to-emerald-400 bg-clip-text text-transparent">
               VIỆT NAM
             </span>
           </h1>
-          <p className="mt-2.5 text-sm sm:text-base text-emerald-100/80 max-w-xl mx-auto">
+          <p className="mt-2.5 text-sm sm:text-base text-slate-400 max-w-xl mx-auto">
             Chinh phục 40 địa danh dọc miền đất nước cùng bạn bè hoặc AI Bot theo thời gian thực.
           </p>
 
@@ -111,36 +112,37 @@ export function HomeScreen({
           </div>
         )}
 
-        {/* Main Card */}
-        <div className="bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl shadow-black/35 border border-white/20 overflow-hidden">
+        {/* Main Glass Card */}
+        <div className="bg-slate-900/75 backdrop-blur-md rounded-2xl shadow-2xl border border-white/10 overflow-hidden">
           <div className="grid grid-cols-1 lg:grid-cols-12">
             {/* Left Column: Player Identity & Token Picker */}
-            <section className="lg:col-span-7 p-5 sm:p-7 border-b lg:border-b-0 lg:border-r border-slate-200/80">
+            <section className="lg:col-span-7 p-5 sm:p-7 border-b lg:border-b-0 lg:border-r border-white/10">
               <div className="flex items-center justify-between mb-5">
                 <div className="flex items-center gap-2.5">
                   <div
-                    className="w-10 h-10 rounded-2xl flex items-center justify-center text-xl shadow-sm border"
+                    className="w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-lg border border-white/20"
                     style={{
-                      backgroundColor: selectedToken.bgSoft,
-                      borderColor: selectedToken.borderColor,
+                      backgroundColor: selectedToken.color,
+                      boxShadow: `0 0 18px ${selectedToken.color}66`,
                     }}
                   >
-                    {selectedToken.icon}
+                    <TokenVectorIcon tokenId={selectedToken.id} className="w-5 h-5" />
                   </div>
                   <div>
-                    <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                    <h2 className="text-base sm:text-lg font-extrabold text-white">
                       Hồ sơ người chơi
                     </h2>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-slate-400">
                       Chọn tên hiển thị và quân cờ đại diện
                     </p>
                   </div>
                 </div>
                 <span
-                  className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full"
+                  className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full border"
                   style={{
-                    backgroundColor: selectedToken.bgSoft,
-                    color: selectedToken.color,
+                    backgroundColor: `${selectedToken.color}22`,
+                    borderColor: `${selectedToken.color}55`,
+                    color: '#f8fafc',
                   }}
                 >
                   <span
@@ -155,7 +157,7 @@ export function HomeScreen({
               <div className="mb-5">
                 <label
                   htmlFor="player-name-input"
-                  className="block text-sm font-semibold text-slate-700 mb-1.5"
+                  className="block text-sm font-semibold text-slate-300 mb-1.5"
                 >
                   Tên hiển thị
                 </label>
@@ -169,14 +171,14 @@ export function HomeScreen({
                     if (errorMessage) onClearError();
                   }}
                   placeholder="Nhập tên của bạn (2–20 ký tự)..."
-                  className="w-full rounded-xl border border-slate-300 bg-slate-50/70 px-4 py-3 text-base font-medium text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-4 focus:ring-emerald-500/15 transition"
+                  className="w-full rounded-xl border border-white/15 bg-slate-950/70 px-4 py-3 text-base font-medium text-white placeholder:text-slate-500 focus:border-indigo-400 focus:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 transition"
                 />
               </div>
 
               {/* 6 Token & Color Choices */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm font-semibold text-slate-700">
+                  <span className="text-sm font-semibold text-slate-300">
                     Màu & Biểu tượng quân cờ
                   </span>
                   <span className="text-xs text-slate-500">6 lựa chọn</span>
@@ -190,36 +192,34 @@ export function HomeScreen({
                         key={option.id}
                         type="button"
                         onClick={() => onTokenChange(option.id)}
-                        className={`relative flex items-center gap-2.5 p-3 rounded-2xl border-2 text-left transition cursor-pointer ${
+                        className={`relative flex items-center gap-2.5 p-3 rounded-xl border text-left transition cursor-pointer ${
                           isSelected
-                            ? 'shadow-md scale-[1.01]'
-                            : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+                            ? 'shadow-lg scale-[1.01]'
+                            : 'border-white/10 bg-slate-800/60 hover:border-white/25 hover:bg-slate-800/90'
                         }`}
                         style={
                           isSelected
                             ? {
                                 borderColor: option.color,
-                                backgroundColor: option.bgSoft,
+                                backgroundColor: `${option.color}22`,
+                                boxShadow: `0 0 18px ${option.color}33`,
                               }
                             : undefined
                         }
                       >
                         <div
-                          className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center text-xl shadow-sm"
-                          style={{
-                            backgroundColor: isSelected ? '#FFFFFF' : option.bgSoft,
-                            border: `1.5px solid ${option.borderColor}`,
-                          }}
+                          className="w-10 h-10 shrink-0 rounded-xl flex items-center justify-center text-white shadow-sm border border-white/20"
+                          style={{ backgroundColor: option.color }}
                         >
-                          {option.icon}
+                          <TokenVectorIcon tokenId={option.id} className="w-5 h-5" />
                         </div>
                         <div className="min-w-0">
-                          <div className="text-sm font-bold text-slate-900 truncate">
+                          <div className="text-sm font-bold text-white truncate">
                             {option.name}
                           </div>
-                          <div className="flex items-center gap-1.5 text-xs text-slate-600">
+                          <div className="flex items-center gap-1.5 text-xs text-slate-400">
                             <span
-                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                              className="w-2 h-2 rounded-full shrink-0"
                               style={{ backgroundColor: option.color }}
                             />
                             <span className="truncate">{option.colorName}</span>
@@ -242,11 +242,11 @@ export function HomeScreen({
             </section>
 
             {/* Right Column: Create or Join Room */}
-            <section className="lg:col-span-5 p-5 sm:p-7 bg-slate-50/75 flex flex-col justify-between">
+            <section className="lg:col-span-5 p-5 sm:p-7 bg-slate-950/40 flex flex-col justify-between">
               <div>
                 {/* Segmented Switch */}
                 <div
-                  className="grid grid-cols-2 p-1 rounded-2xl bg-slate-200/80 mb-5"
+                  className="grid grid-cols-2 p-1 rounded-xl bg-slate-950/80 border border-white/10 mb-5"
                   role="tablist"
                 >
                   <button
@@ -257,10 +257,10 @@ export function HomeScreen({
                       setActiveTab('create');
                       if (errorMessage) onClearError();
                     }}
-                    className={`min-h-[44px] flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-sm font-bold transition cursor-pointer ${
+                    className={`min-h-[44px] flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg text-sm font-bold transition cursor-pointer ${
                       activeTab === 'create'
-                        ? 'bg-white text-emerald-900 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-indigo-500 text-white shadow-md'
+                        : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
                     <PlusCircle className="w-4 h-4" />
@@ -274,10 +274,10 @@ export function HomeScreen({
                       setActiveTab('join');
                       if (errorMessage) onClearError();
                     }}
-                    className={`min-h-[44px] flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-sm font-bold transition cursor-pointer ${
+                    className={`min-h-[44px] flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg text-sm font-bold transition cursor-pointer ${
                       activeTab === 'join'
-                        ? 'bg-white text-emerald-900 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-indigo-500 text-white shadow-md'
+                        : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
                     <KeyRound className="w-4 h-4" />
@@ -289,21 +289,21 @@ export function HomeScreen({
                 {errorMessage && (
                   <div
                     role="alert"
-                    className="mb-4 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-3 text-sm text-rose-800"
+                    className="mb-4 flex items-start gap-2.5 rounded-xl border border-rose-400/40 bg-rose-500/15 px-3.5 py-3 text-sm text-rose-200"
                   >
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
                     <span className="font-medium leading-snug">{errorMessage}</span>
                   </div>
                 )}
 
                 {activeTab === 'create' ? (
                   <form onSubmit={handleCreateSubmit} className="space-y-4">
-                    <div className="rounded-2xl bg-emerald-50/90 border border-emerald-200/80 p-4 space-y-2.5">
-                      <div className="flex items-center gap-2 text-emerald-900 font-bold text-sm">
-                        <Sparkles className="w-4 h-4 text-amber-500" />
+                    <div className="rounded-xl bg-indigo-500/10 border border-indigo-400/25 p-4 space-y-2.5">
+                      <div className="flex items-center gap-2 text-indigo-200 font-bold text-sm">
+                        <Sparkles className="w-4 h-4 text-indigo-400" />
                         <span>Phòng chơi riêng tư với mã PIN</span>
                       </div>
-                      <ul className="text-xs sm:text-sm text-emerald-900/80 space-y-1.5">
+                      <ul className="text-xs sm:text-sm text-slate-300 space-y-1.5">
                         <li>• Tạo mã PIN 6 ký tự kết nối trực tiếp P2P (WebRTC)</li>
                         <li>• Chơi cùng 2–6 bạn bè hoặc thêm AI Bot ngay lập tức</li>
                         <li>• Không cần máy chủ trung gian, chạy mượt trên điện thoại</li>
@@ -313,7 +313,7 @@ export function HomeScreen({
                     <button
                       type="submit"
                       disabled={isSubmitting}
-                      className="w-full min-h-[48px] py-3.5 px-5 rounded-2xl font-bold text-base text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-emerald-900/20 transition flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full min-h-[48px] py-3.5 px-5 rounded-xl font-extrabold text-base text-white bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 hover:from-indigo-400 hover:via-violet-400 hover:to-fuchsia-400 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-indigo-950/60 transition flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <PlusCircle className="w-5 h-5" />
                       {isSubmitting ? 'Đang khởi tạo phòng P2P...' : 'Tạo phòng ngay'}
@@ -324,7 +324,7 @@ export function HomeScreen({
                     <div>
                       <label
                         htmlFor="room-pin-input"
-                        className="block text-sm font-semibold text-slate-700 mb-1.5"
+                        className="block text-sm font-semibold text-slate-300 mb-1.5"
                       >
                         Nhập mã PIN 6 ký tự
                       </label>
@@ -337,9 +337,9 @@ export function HomeScreen({
                         value={roomCode}
                         onChange={(e) => handleRoomCodeChange(e.target.value)}
                         placeholder="VD: VN2026"
-                        className="w-full font-mono-pin tracking-[0.35em] text-center uppercase text-2xl font-extrabold rounded-2xl border-2 border-slate-300 bg-white px-4 py-3.5 text-slate-900 placeholder:tracking-normal placeholder:font-sans placeholder:text-base placeholder:font-normal placeholder:text-slate-400 focus:border-amber-500 focus:outline-none focus:ring-4 focus:ring-amber-500/15 transition"
+                        className="w-full font-mono-pin tracking-[0.35em] text-center uppercase text-2xl font-extrabold rounded-xl border-2 border-white/15 bg-slate-950/80 px-4 py-3.5 text-white placeholder:tracking-normal placeholder:font-sans placeholder:text-base placeholder:font-normal placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 transition"
                       />
-                      <p className="mt-1.5 text-xs text-slate-500 text-center">
+                      <p className="mt-1.5 text-xs text-slate-400 text-center">
                         Xin mã PIN 6 ký tự từ chủ phòng để tham gia
                       </p>
                     </div>
@@ -347,7 +347,7 @@ export function HomeScreen({
                     <button
                       type="submit"
                       disabled={isSubmitting || roomCode.length < 6}
-                      className="w-full min-h-[48px] py-3.5 px-5 rounded-2xl font-bold text-base text-slate-950 bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-amber-900/15 transition flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full min-h-[48px] py-3.5 px-5 rounded-xl font-extrabold text-base text-white bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed shadow-lg shadow-emerald-950/50 transition flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <Users className="w-5 h-5" />
                       {isSubmitting ? 'Đang kết nối tới chủ phòng...' : 'Tham gia phòng'}
@@ -356,7 +356,7 @@ export function HomeScreen({
                 )}
               </div>
 
-              <div className="mt-6 pt-4 border-t border-slate-200/80 flex items-center justify-between text-xs text-slate-500">
+              <div className="mt-6 pt-4 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
                 <span>Vốn khởi điểm: 1.500 triệu</span>
                 <span>Qua BẮT ĐẦU: +200 triệu</span>
               </div>

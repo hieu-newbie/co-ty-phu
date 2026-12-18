@@ -445,13 +445,13 @@ export function App() {
   if (isRestoring) {
     return (
       <div className="min-h-dvh flex items-center justify-center px-4">
-        <div className="bg-white/95 backdrop-blur-md rounded-3xl px-7 py-6 shadow-2xl border border-white/20 flex items-center gap-3.5">
-          <Loader2 className="w-6 h-6 text-emerald-600 animate-spin" />
+        <div className="bg-slate-900/80 backdrop-blur-md rounded-2xl px-7 py-6 shadow-2xl border border-white/10 flex items-center gap-3.5">
+          <Loader2 className="w-6 h-6 text-indigo-400 animate-spin" />
           <div>
-            <div className="text-sm font-bold text-slate-900">
+            <div className="text-sm font-bold text-slate-100">
               Đang kiểm tra phiên chơi...
             </div>
-            <div className="text-xs text-slate-500">
+            <div className="text-xs text-slate-400">
               Tự động khôi phục kết nối P2P vào phòng nếu có
             </div>
           </div>
@@ -469,12 +469,12 @@ export function App() {
           onClick={handleToggleSound}
           aria-label={soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'}
           title={soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'}
-          className="fixed top-safe right-3 z-40 min-w-[44px] min-h-[44px] px-3 rounded-2xl bg-emerald-950/85 hover:bg-emerald-900 text-emerald-100 border border-emerald-400/35 shadow-lg backdrop-blur-md inline-flex items-center justify-center gap-1.5 text-xs font-bold transition cursor-pointer"
+          className="fixed top-safe right-3 z-40 min-w-[44px] min-h-[44px] px-3 rounded-2xl bg-slate-900/80 hover:bg-slate-800/90 text-slate-100 border border-white/15 shadow-xl backdrop-blur-md inline-flex items-center justify-center gap-1.5 text-xs font-bold transition cursor-pointer"
         >
           {soundEnabled ? (
-            <Volume2 className="w-4 h-4 text-amber-300" />
+            <Volume2 className="w-4 h-4 text-indigo-400" />
           ) : (
-            <VolumeX className="w-4 h-4 text-slate-400" />
+            <VolumeX className="w-4 h-4 text-slate-500" />
           )}
           <span className="hidden sm:inline">
             {soundEnabled ? 'Âm thanh: Bật' : 'Âm thanh: Tắt'}
@@ -484,8 +484,8 @@ export function App() {
 
       {toastMessage && (
         <div className="fixed bottom-20 lg:bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 w-full max-w-md pointer-events-none">
-          <div className="bg-emerald-950/95 text-emerald-50 border border-emerald-400/40 rounded-2xl px-4 py-3 shadow-2xl flex items-center gap-2.5 text-sm font-medium backdrop-blur-md">
-            <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+          <div className="bg-slate-900/95 text-slate-100 border border-indigo-400/35 rounded-2xl px-4 py-3 shadow-2xl flex items-center gap-2.5 text-sm font-medium backdrop-blur-md">
+            <Sparkles className="w-4 h-4 text-indigo-400 shrink-0" />
             <span>{toastMessage}</span>
           </div>
         </div>

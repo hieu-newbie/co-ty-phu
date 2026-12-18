@@ -1,11 +1,14 @@
 import {
   Building2,
+  Bus,
+  Droplets,
   Hammer,
   Home,
   Landmark,
   LockOpen,
   TrendingDown,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   BOARD_TILES,
@@ -89,13 +92,13 @@ export function AssetManagerContent({
   return (
     <div className="space-y-3.5">
       {!canManageNormal && !isDebtor && (
-        <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900 font-medium leading-relaxed">
+        <div className="rounded-xl bg-amber-500/15 border border-amber-400/30 px-3.5 py-2.5 text-xs text-amber-200 font-medium leading-relaxed">
           Bạn có thể xây/bán nhà, thế chấp hoặc chuộc đất trong lượt của mình (trước khi tung hoặc trước khi kết thúc lượt), hoặc bán/thế chấp khi đang xử lý nợ.
         </div>
       )}
 
       {myPropertyIds.length === 0 ? (
-        <div className="py-10 px-4 text-center rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-sm text-slate-500">
+        <div className="py-10 px-4 text-center rounded-2xl bg-slate-950/50 border border-dashed border-white/15 text-sm text-slate-400">
           Bạn chưa sở hữu ô đất, bến xe hoặc công ty tiện ích nào. Hãy tung xúc xắc mua đất hoặc tham gia đấu giá!
         </div>
       ) : (
@@ -124,7 +127,7 @@ export function AssetManagerContent({
             return (
               <div
                 key={group}
-                className="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50/50"
+                className="rounded-2xl border border-white/10 overflow-hidden bg-slate-800/50"
               >
                 <div
                   className="px-3.5 py-2.5 flex items-center justify-between text-xs font-extrabold"
@@ -142,7 +145,7 @@ export function AssetManagerContent({
                   </span>
                 </div>
 
-                <div className="divide-y divide-slate-200/80">
+                <div className="divide-y divide-white/10">
                   {ownedInGroup.map((tile) => {
                     const prop = game.properties[tile.id]!;
                     const canBuild =
@@ -168,19 +171,19 @@ export function AssetManagerContent({
                     return (
                       <div
                         key={tile.id}
-                        className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white"
+                        className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900/60"
                       >
                         <div>
                           <div className="flex items-center gap-2 flex-wrap">
                             <button
                               type="button"
                               onClick={() => onInspectTile?.(tile.id)}
-                              className="font-bold text-sm text-slate-900 hover:text-emerald-700 underline-offset-2 hover:underline text-left cursor-pointer"
+                              className="font-bold text-sm text-white hover:text-indigo-300 underline-offset-2 hover:underline text-left cursor-pointer"
                             >
                               {tile.name}
                             </button>
                             {prop.isMortgaged && (
-                              <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 border border-rose-300">
+                              <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-300 border border-rose-400/40">
                                 ĐÃ THẾ CHẤP
                               </span>
                             )}
@@ -188,8 +191,8 @@ export function AssetManagerContent({
                               <span
                                 className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full ${
                                   prop.houses === 5
-                                    ? 'bg-rose-100 text-rose-700'
-                                    : 'bg-emerald-100 text-emerald-700'
+                                    ? 'bg-rose-500/25 text-rose-300'
+                                    : 'bg-emerald-500/25 text-emerald-300'
                                 }`}
                               >
                                 {prop.houses === 5 ? (
@@ -206,7 +209,7 @@ export function AssetManagerContent({
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-slate-500 mt-0.5">
+                          <div className="text-[11px] text-slate-400 mt-0.5">
                             Xây: {tile.houseCost}tr • Bán: +{getHouseSellValue(tile)}
                             tr • Thế chấp: +{tile.mortgageValue}tr • Chuộc:{' '}
                             {unmortgageCost}tr
@@ -218,7 +221,7 @@ export function AssetManagerContent({
                             type="button"
                             disabled={!canBuild}
                             onClick={() => management.onBuildHouse(tile.id)}
-                            className="min-h-[44px] sm:min-h-[38px] px-2.5 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 cursor-pointer transition"
+                            className="min-h-[44px] sm:min-h-[38px] px-2.5 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 cursor-pointer transition"
                           >
                             <Hammer className="w-3.5 h-3.5 shrink-0" />
                             <span>{prop.houses === 4 ? 'K.Sạn' : '+Nhà'}</span>
@@ -228,7 +231,7 @@ export function AssetManagerContent({
                             type="button"
                             disabled={!canSell}
                             onClick={() => management.onSellHouse(tile.id)}
-                            className="min-h-[44px] sm:min-h-[38px] px-2.5 py-2 rounded-xl text-xs font-bold text-amber-950 bg-amber-300 hover:bg-amber-200 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 cursor-pointer transition"
+                            className="min-h-[44px] sm:min-h-[38px] px-2.5 py-2 rounded-xl text-xs font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 cursor-pointer transition"
                           >
                             <TrendingDown className="w-3.5 h-3.5 shrink-0" />
                             <span>Bán nhà</span>
@@ -239,7 +242,7 @@ export function AssetManagerContent({
                               type="button"
                               disabled={!canMortgage}
                               onClick={() => management.onMortgage(tile.id)}
-                              className="min-h-[44px] sm:min-h-[38px] px-2.5 py-2 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 cursor-pointer transition"
+                              className="min-h-[44px] sm:min-h-[38px] px-2.5 py-2 rounded-xl text-xs font-bold text-rose-300 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 disabled:opacity-35 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 cursor-pointer transition"
                             >
                               <Landmark className="w-3.5 h-3.5 shrink-0" />
                               <span>Thế chấp</span>
@@ -249,7 +252,7 @@ export function AssetManagerContent({
                               type="button"
                               disabled={!canUnmortgage}
                               onClick={() => management.onUnmortgage(tile.id)}
-                              className="min-h-[44px] sm:min-h-[38px] px-2.5 py-2 rounded-xl text-xs font-bold text-white bg-sky-600 hover:bg-sky-500 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 cursor-pointer transition"
+                              className="min-h-[44px] sm:min-h-[38px] px-2.5 py-2 rounded-xl text-xs font-bold text-white bg-sky-600 hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 cursor-pointer transition"
                             >
                               <LockOpen className="w-3.5 h-3.5 shrink-0" />
                               <span>Chuộc ({unmortgageCost}tr)</span>
@@ -266,11 +269,11 @@ export function AssetManagerContent({
 
           {/* Bến xe & Công ty Điện/Nước */}
           {myStationsAndUtils.length > 0 && (
-            <div className="rounded-2xl border border-slate-200 overflow-hidden bg-white">
-              <div className="px-3.5 py-2.5 bg-slate-800 text-white text-xs font-extrabold">
+            <div className="rounded-2xl border border-white/10 overflow-hidden bg-slate-900/60">
+              <div className="px-3.5 py-2.5 bg-slate-800/90 text-slate-100 text-xs font-extrabold border-b border-white/10">
                 Bến Xe & Công Ty Tiện Ích ({myStationsAndUtils.length})
               </div>
-              <div className="divide-y divide-slate-200/80">
+              <div className="divide-y divide-white/10">
                 {myStationsAndUtils.map((tile) => {
                   if (!isBuyableTile(tile)) return null;
                   const prop = game.properties[tile.id]!;
@@ -288,27 +291,27 @@ export function AssetManagerContent({
                     >
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-base">
-                            {tile.type === 'station'
-                              ? '🚌'
-                              : tile.utilityKind === 'electric'
-                                ? '⚡'
-                                : '💧'}
-                          </span>
+                          {tile.type === 'station' ? (
+                            <Bus className="w-4 h-4 text-sky-400 shrink-0" />
+                          ) : tile.utilityKind === 'electric' ? (
+                            <Zap className="w-4 h-4 text-amber-400 shrink-0" />
+                          ) : (
+                            <Droplets className="w-4 h-4 text-cyan-400 shrink-0" />
+                          )}
                           <button
                             type="button"
                             onClick={() => onInspectTile?.(tile.id)}
-                            className="font-bold text-sm text-slate-900 hover:text-emerald-700 cursor-pointer"
+                            className="font-bold text-sm text-white hover:text-indigo-300 cursor-pointer"
                           >
                             {tile.name}
                           </button>
                           {prop.isMortgaged && (
-                            <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 border border-rose-300">
+                            <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-300 border border-rose-400/40">
                               ĐÃ THẾ CHẤP
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-[11px] text-slate-400">
                           Thế chấp: +{tile.mortgageValue}tr • Chuộc:{' '}
                           {unmortgageCost}tr
                         </div>
@@ -320,7 +323,7 @@ export function AssetManagerContent({
                             type="button"
                             disabled={!canMortgage}
                             onClick={() => management.onMortgage(tile.id)}
-                            className="w-full sm:w-auto min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 cursor-pointer transition"
+                            className="w-full sm:w-auto min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-xl text-xs font-bold text-rose-300 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 disabled:opacity-35 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 cursor-pointer transition"
                           >
                             <Landmark className="w-3.5 h-3.5" />
                             Thế chấp (+{tile.mortgageValue}tr)
@@ -330,7 +333,7 @@ export function AssetManagerContent({
                             type="button"
                             disabled={!canUnmortgage}
                             onClick={() => management.onUnmortgage(tile.id)}
-                            className="w-full sm:w-auto min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-sky-600 hover:bg-sky-500 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 cursor-pointer transition"
+                            className="w-full sm:w-auto min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-sky-600 hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 cursor-pointer transition"
                           >
                             <LockOpen className="w-3.5 h-3.5" />
                             Chuộc ({unmortgageCost}tr)
@@ -364,30 +367,30 @@ export function AssetManagerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/75 backdrop-blur-md p-0 sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Quản lý tài sản"
     >
       <div
-        className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl border-t sm:border border-slate-200 overflow-hidden flex flex-col max-h-[90dvh] animate-sheet-up sm:animate-card-reveal"
+        className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl bg-slate-900/95 backdrop-blur-xl shadow-2xl border-t sm:border border-white/15 overflow-hidden flex flex-col max-h-[90dvh] animate-sheet-up sm:animate-card-reveal text-slate-100"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 pt-3 pb-4 sm:py-4 bg-gradient-to-r from-emerald-900 to-teal-900 text-white shrink-0">
-          <div className="sm:hidden w-10 h-1 rounded-full bg-white/35 mx-auto mb-2.5" />
+        <div className="px-5 pt-3 pb-4 sm:py-4 bg-gradient-to-r from-indigo-950/90 via-slate-900 to-emerald-950/80 border-b border-white/10 text-white shrink-0">
+          <div className="sm:hidden w-10 h-1 rounded-full bg-white/25 mx-auto mb-2.5" />
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-base sm:text-lg font-extrabold flex items-center gap-2">
-                <Building2 className="w-5 h-5 text-amber-300" />
+                <Building2 className="w-5 h-5 text-emerald-400" />
                 Quản lý Tài sản — {player.name}
               </h2>
-              <p className="text-xs text-emerald-100/85 mt-0.5">
+              <p className="text-xs text-slate-300 mt-0.5">
                 Số dư hiện tại:{' '}
                 <strong
-                  className={
-                    player.money < 0 ? 'text-rose-300' : 'text-amber-300'
-                  }
+                  className={`font-mono-pin ${
+                    player.money < 0 ? 'text-rose-400' : 'text-emerald-400'
+                  }`}
                 >
                   {formatMoney(player.money)}
                 </strong>{' '}
@@ -398,7 +401,7 @@ export function AssetManagerModal({
               type="button"
               onClick={onClose}
               aria-label="Đóng quản lý tài sản"
-              className="min-w-[44px] min-h-[44px] rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer"
+              className="min-w-[44px] min-h-[44px] rounded-full bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>

@@ -83,7 +83,7 @@ export function InstallAppButton({
       type="button"
       data-testid="install-pwa-btn"
       onClick={onInstall}
-      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-amber-400 hover:bg-amber-300 text-emerald-950 shadow-sm transition cursor-pointer"
+      className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 text-white shadow-md transition cursor-pointer"
     >
       <Download className="w-4 h-4 shrink-0" />
       <span>Cài App</span>
@@ -105,10 +105,10 @@ export function IosInstallBanner({
   return (
     <div
       data-testid="ios-install-hint"
-      className="rounded-2xl bg-emerald-900/90 border border-amber-300/40 text-emerald-50 px-3.5 py-2.5 shadow-lg flex items-center justify-between gap-2.5 text-xs sm:text-sm backdrop-blur-md"
+      className="rounded-2xl bg-slate-900/85 border border-indigo-400/35 text-slate-100 px-3.5 py-2.5 shadow-xl flex items-center justify-between gap-2.5 text-xs sm:text-sm backdrop-blur-md"
     >
       <div className="flex items-center gap-2 min-w-0">
-        <span className="w-8 h-8 rounded-xl bg-amber-400/20 border border-amber-300/40 text-amber-300 flex items-center justify-center shrink-0">
+        <span className="w-8 h-8 rounded-xl bg-indigo-500/20 border border-indigo-400/35 text-indigo-300 flex items-center justify-center shrink-0">
           <Share className="w-4 h-4" />
         </span>
         <span className="leading-snug">
@@ -120,7 +120,7 @@ export function IosInstallBanner({
         type="button"
         onClick={onDismiss}
         aria-label="Đóng hướng dẫn cài đặt"
-        className="min-w-[44px] min-h-[44px] -mr-1.5 rounded-xl hover:bg-white/10 text-emerald-200 flex items-center justify-center shrink-0 cursor-pointer"
+        className="min-w-[44px] min-h-[44px] -mr-1.5 rounded-xl hover:bg-white/10 text-slate-400 flex items-center justify-center shrink-0 cursor-pointer"
       >
         <X className="w-4 h-4" />
       </button>

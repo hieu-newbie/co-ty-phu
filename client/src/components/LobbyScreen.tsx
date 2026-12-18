@@ -18,6 +18,7 @@ import { PLAYER_TOKENS, getTokenOption } from '@shared/boardData';
 import type { GameRoom, PlayerTokenId } from '@shared/types';
 import { InstallAppButton, IosInstallBanner } from './InstallAppBanner';
 import { LobbyChat } from './LobbyChat';
+import { TokenVectorIcon } from './TokenVectorIcon';
 
 interface LobbyScreenProps {
   room: GameRoom;
@@ -121,16 +122,16 @@ export function LobbyScreen({
         )}
 
         {/* Top Room Header Bar */}
-        <header className="bg-white/95 backdrop-blur-md rounded-3xl shadow-xl shadow-black/25 border border-white/20 p-4 sm:p-5">
+        <header className="bg-slate-900/75 backdrop-blur-md rounded-2xl shadow-2xl border border-white/10 p-4 sm:p-5">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3 sm:gap-4">
               <div>
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-700">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-300">
                   <span>Phòng chờ Cờ Tỷ Phú</span>
-                  <span>•</span>
+                  <span className="text-slate-600">•</span>
                   <span
                     className={`inline-flex items-center gap-1 ${
-                      isConnected ? 'text-emerald-600' : 'text-amber-600'
+                      isConnected ? 'text-emerald-400' : 'text-amber-400'
                     }`}
                   >
                     {isConnected ? (
@@ -147,13 +148,13 @@ export function LobbyScreen({
                   </span>
                 </div>
 
-                <div className="mt-1 flex flex-wrap items-center gap-2.5">
-                  <span className="text-xs sm:text-sm font-semibold text-slate-500">
+                <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
+                  <span className="text-xs sm:text-sm font-semibold text-slate-400">
                     MÃ PHÒNG:
                   </span>
                   <span
                     data-testid="room-code-display"
-                    className="font-mono-pin text-2xl sm:text-3xl font-extrabold tracking-[0.2em] text-emerald-950 bg-amber-100/90 border border-amber-300 px-3.5 py-1 rounded-xl"
+                    className="font-mono-pin text-2xl sm:text-3xl font-extrabold tracking-[0.2em] text-indigo-200 bg-indigo-500/20 border border-indigo-400/40 px-3.5 py-1 rounded-xl"
                   >
                     {room.code}
                   </span>
@@ -171,7 +172,7 @@ export function LobbyScreen({
               <button
                 type="button"
                 onClick={handleCopyCode}
-                className="flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition cursor-pointer"
+                className="flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-sm font-bold bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 text-white shadow-md transition cursor-pointer"
               >
                 {copiedCode ? (
                   <>
@@ -189,11 +190,11 @@ export function LobbyScreen({
               <button
                 type="button"
                 onClick={handleCopyInviteLink}
-                className="flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 transition cursor-pointer"
+                className="flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-white/10 hover:bg-white/15 text-slate-100 border border-white/15 transition cursor-pointer"
               >
                 {copiedLink ? (
                   <>
-                    <Check className="w-4 h-4 text-emerald-600" />
+                    <Check className="w-4 h-4 text-emerald-400" />
                     Đã copy link
                   </>
                 ) : (
@@ -207,7 +208,7 @@ export function LobbyScreen({
               <button
                 type="button"
                 onClick={onLeaveRoom}
-                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition cursor-pointer"
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-400/30 transition cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
                 <span>Rời phòng</span>
@@ -220,9 +221,9 @@ export function LobbyScreen({
         {errorMessage && (
           <div
             role="alert"
-            className="flex items-center gap-2.5 rounded-2xl border border-rose-300 bg-rose-50/95 px-4 py-3 text-sm text-rose-800 shadow-lg"
+            className="flex items-center gap-2.5 rounded-2xl border border-rose-400/40 bg-rose-950/80 backdrop-blur-md px-4 py-3 text-sm text-rose-200 shadow-lg"
           >
-            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
             <span className="font-medium">{errorMessage}</span>
           </div>
         )}
@@ -232,17 +233,17 @@ export function LobbyScreen({
           {/* Left: Players & Token Switcher & Start Button */}
           <div className="lg:col-span-7 space-y-4">
             {/* Players List Card */}
-            <section className="bg-white/95 backdrop-blur-md rounded-3xl shadow-xl shadow-black/25 border border-white/20 p-4 sm:p-6">
+            <section className="bg-slate-900/75 backdrop-blur-md rounded-2xl shadow-2xl border border-white/10 p-4 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                  <div className="w-9 h-9 rounded-xl bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 flex items-center justify-center">
                     <Users className="w-5 h-5" />
                   </div>
                   <div>
-                    <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                    <h2 className="text-base sm:text-lg font-extrabold text-white">
                       Người chơi trong phòng
                     </h2>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-slate-400">
                       {connectedCount}/{room.players.length} sẵn sàng • Tối đa{' '}
                       {room.maxPlayers} người
                     </p>
@@ -255,13 +256,13 @@ export function LobbyScreen({
                       data-testid="add-bot-header-btn"
                       disabled={!isConnected}
                       onClick={onAddBot}
-                      className="min-h-[44px] sm:min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-purple-600 hover:bg-purple-500 text-white shadow-sm disabled:opacity-45 transition cursor-pointer"
+                      className="min-h-[44px] sm:min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white shadow-md disabled:opacity-45 transition cursor-pointer"
                     >
                       <Bot className="w-4 h-4" />
                       <span>+ Thêm Bot</span>
                     </button>
                   )}
-                  <span className="text-sm font-extrabold text-emerald-800 bg-emerald-100 px-3 py-1 rounded-full">
+                  <span className="text-sm font-mono-pin font-extrabold text-emerald-300 bg-emerald-500/20 border border-emerald-400/30 px-3 py-1 rounded-full">
                     {room.players.length}/{room.maxPlayers}
                   </span>
                 </div>
@@ -275,38 +276,35 @@ export function LobbyScreen({
                     <div
                       key={player.id}
                       data-testid={player.isBot ? 'bot-player-card' : 'player-card'}
-                      className={`flex items-center gap-3 p-3 rounded-2xl border-2 transition ${
+                      className={`flex items-center gap-3 p-3 rounded-xl border transition ${
                         isMe
-                          ? 'bg-emerald-50/70 border-emerald-400 shadow-sm'
+                          ? 'bg-indigo-500/15 border-indigo-400/50 shadow-md'
                           : player.isBot
-                            ? 'bg-purple-50/60 border-purple-200'
-                            : 'bg-white border-slate-200'
-                      } ${!player.isConnected ? 'opacity-65' : ''}`}
+                            ? 'bg-violet-500/10 border-violet-400/25'
+                            : 'bg-slate-800/60 border-white/10'
+                      } ${!player.isConnected ? 'opacity-55' : ''}`}
                     >
                       <div
-                        className="w-11 h-11 shrink-0 rounded-2xl flex items-center justify-center text-2xl shadow-sm"
-                        style={{
-                          backgroundColor: token.bgSoft,
-                          border: `2px solid ${token.color}`,
-                        }}
+                        className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-white shadow-md border border-white/25"
+                        style={{ backgroundColor: token.color }}
                       >
-                        {token.icon}
+                        <TokenVectorIcon tokenId={player.tokenId} className="w-5 h-5" />
                       </div>
 
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-bold text-slate-900 truncate">
+                          <span className="font-bold text-white truncate">
                             {player.name}
                           </span>
                           {isMe && (
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-600 text-white shrink-0">
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-indigo-500 text-white shrink-0">
                               Bạn
                             </span>
                           )}
                           {player.isBot && (
                             <span
                               data-testid="bot-badge"
-                              className="inline-flex items-center gap-0.5 text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-purple-600 text-white shrink-0"
+                              className="inline-flex items-center gap-0.5 text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-violet-600 text-white shrink-0"
                             >
                               <Bot className="w-3 h-3" />
                               BOT
@@ -315,7 +313,7 @@ export function LobbyScreen({
                           {player.isHost && (
                             <span
                               title="Chủ phòng"
-                              className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-300 shrink-0"
+                              className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/35 shrink-0"
                             >
                               <Crown className="w-3 h-3" />
                               Chủ phòng
@@ -324,33 +322,30 @@ export function LobbyScreen({
                         </div>
 
                         <div className="mt-1 flex items-center gap-2 text-xs">
-                          <span
-                            className="inline-flex items-center gap-1 font-medium"
-                            style={{ color: token.color }}
-                          >
+                          <span className="inline-flex items-center gap-1 font-medium text-slate-300">
                             <span
                               className="w-2 h-2 rounded-full"
                               style={{ backgroundColor: token.color }}
                             />
                             {token.name}
                           </span>
-                          <span className="text-slate-300">•</span>
+                          <span className="text-slate-600">•</span>
                           <span
                             className={`inline-flex items-center gap-1 font-semibold ${
                               player.isBot
-                                ? 'text-purple-700'
+                                ? 'text-violet-300'
                                 : player.isConnected
-                                  ? 'text-emerald-600'
-                                  : 'text-amber-600'
+                                  ? 'text-emerald-400'
+                                  : 'text-amber-400'
                             }`}
                           >
                             <span
                               className={`w-1.5 h-1.5 rounded-full ${
                                 player.isBot
-                                  ? 'bg-purple-500'
+                                  ? 'bg-violet-400'
                                   : player.isConnected
-                                    ? 'bg-emerald-500'
-                                    : 'bg-amber-500 animate-pulse'
+                                    ? 'bg-emerald-400'
+                                    : 'bg-amber-400 animate-pulse'
                               }`}
                             />
                             {player.isBot
@@ -362,7 +357,6 @@ export function LobbyScreen({
                         </div>
                       </div>
 
-                      {/* Nút X xóa Bot dành riêng cho Chủ phòng */}
                       {player.isBot && me?.isHost && (
                         <button
                           type="button"
@@ -371,7 +365,7 @@ export function LobbyScreen({
                           onClick={() => onRemoveBot(player.id)}
                           aria-label={`Xóa ${player.name}`}
                           title="Xóa Bot khỏi phòng"
-                          className="min-w-[44px] min-h-[44px] shrink-0 rounded-xl bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 border border-slate-200 hover:border-rose-300 flex items-center justify-center transition cursor-pointer disabled:opacity-40"
+                          className="min-w-[44px] min-h-[44px] shrink-0 rounded-xl bg-slate-900/70 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-white/10 hover:border-rose-400/40 flex items-center justify-center transition cursor-pointer disabled:opacity-40"
                         >
                           <X className="w-4 h-4" />
                         </button>
@@ -388,18 +382,18 @@ export function LobbyScreen({
                       data-testid={`empty-slot-add-bot-${idx}`}
                       disabled={!isConnected}
                       onClick={onAddBot}
-                      className="min-h-[68px] flex items-center justify-between gap-2 p-3 rounded-2xl border-2 border-dashed border-slate-300 hover:border-purple-400 bg-slate-50/70 hover:bg-purple-50/60 text-slate-500 hover:text-purple-800 transition cursor-pointer disabled:opacity-45 group text-left"
+                      className="min-h-[68px] flex items-center justify-between gap-2 p-3 rounded-xl border border-dashed border-white/15 hover:border-violet-400/60 bg-slate-950/35 hover:bg-violet-500/10 text-slate-400 hover:text-violet-200 transition cursor-pointer disabled:opacity-45 group text-left"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-11 h-11 shrink-0 rounded-2xl border border-dashed border-slate-300 group-hover:border-purple-400 group-hover:bg-purple-100/70 flex items-center justify-center transition">
+                        <div className="w-11 h-11 shrink-0 rounded-xl border border-dashed border-white/20 group-hover:border-violet-400 group-hover:bg-violet-500/20 flex items-center justify-center transition">
                           <Plus className="w-5 h-5" />
                         </div>
                         <div className="min-w-0">
-                          <div className="text-xs sm:text-sm font-bold text-purple-700 flex items-center gap-1">
+                          <div className="text-xs sm:text-sm font-bold text-violet-300 flex items-center gap-1">
                             <Bot className="w-3.5 h-3.5 shrink-0" />
                             <span>+ Thêm Bot</span>
                           </div>
-                          <div className="text-[11px] text-slate-400 truncate">
+                          <div className="text-[11px] text-slate-500 truncate">
                             Hoặc chờ bạn bè vào bằng mã PIN
                           </div>
                         </div>
@@ -408,9 +402,9 @@ export function LobbyScreen({
                   ) : (
                     <div
                       key={`empty-${idx}`}
-                      className="min-h-[68px] flex items-center gap-3 p-3 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/60 text-slate-400"
+                      className="min-h-[68px] flex items-center gap-3 p-3 rounded-xl border border-dashed border-white/10 bg-slate-950/30 text-slate-500"
                     >
-                      <div className="w-11 h-11 rounded-2xl border border-dashed border-slate-300 flex items-center justify-center text-sm font-bold">
+                      <div className="w-11 h-11 rounded-xl border border-dashed border-white/15 flex items-center justify-center text-sm font-bold">
                         +
                       </div>
                       <div className="text-xs sm:text-sm font-medium">
@@ -422,12 +416,12 @@ export function LobbyScreen({
               </div>
 
               {/* Token Switcher inside Lobby */}
-              <div className="mt-5 pt-4 border-t border-slate-200/80">
+              <div className="mt-5 pt-4 border-t border-white/10">
                 <div className="flex items-center justify-between mb-2.5">
-                  <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                  <span className="text-xs font-bold uppercase tracking-wide text-slate-400">
                     Đổi quân cờ của bạn
                   </span>
-                  <span className="text-xs text-slate-400">
+                  <span className="text-xs text-slate-500">
                     Mỗi người một màu riêng
                   </span>
                 </div>
@@ -448,24 +442,29 @@ export function LobbyScreen({
                             ? `Đã được ${owner?.name} chọn`
                             : `${option.name} (${option.colorName})`
                         }
-                        className={`min-h-[54px] flex flex-col items-center justify-center py-2 px-1.5 rounded-xl border-2 transition ${
+                        className={`min-h-[54px] flex flex-col items-center justify-center py-2 px-1.5 rounded-xl border transition ${
                           isMine
-                            ? 'shadow-sm cursor-default'
+                            ? 'shadow-md cursor-default'
                             : isTakenByOther
-                              ? 'opacity-40 bg-slate-100 border-slate-200 cursor-not-allowed'
-                              : 'bg-white border-slate-200 hover:border-slate-400 cursor-pointer'
+                              ? 'opacity-30 bg-slate-950/60 border-white/5 cursor-not-allowed'
+                              : 'bg-slate-800/60 border-white/10 hover:border-white/30 cursor-pointer'
                         }`}
                         style={
                           isMine
                             ? {
                                 borderColor: option.color,
-                                backgroundColor: option.bgSoft,
+                                backgroundColor: `${option.color}25`,
                               }
                             : undefined
                         }
                       >
-                        <span className="text-xl leading-none">{option.icon}</span>
-                        <span className="mt-1 text-[11px] font-semibold text-slate-700 truncate max-w-full">
+                        <span
+                          className="w-7 h-7 rounded-lg flex items-center justify-center text-white"
+                          style={{ backgroundColor: option.color }}
+                        >
+                          <TokenVectorIcon tokenId={option.id} className="w-4 h-4" />
+                        </span>
+                        <span className="mt-1 text-[10.5px] font-semibold text-slate-200 truncate max-w-full">
                           {isTakenByOther ? owner?.name : option.name}
                         </span>
                       </button>
@@ -476,14 +475,14 @@ export function LobbyScreen({
             </section>
 
             {/* Start Game Control Card */}
-            <section className="bg-white/95 backdrop-blur-md rounded-3xl shadow-xl shadow-black/25 border border-white/20 p-4 sm:p-5">
+            <section className="bg-slate-900/75 backdrop-blur-md rounded-2xl shadow-2xl border border-white/10 p-4 sm:p-5">
               {me?.isHost ? (
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-sm sm:text-base font-bold text-slate-900">
+                    <h3 className="text-sm sm:text-base font-extrabold text-white">
                       Sẵn sàng bắt đầu ván đấu?
                     </h3>
-                    <p className="text-xs sm:text-sm text-slate-500">
+                    <p className="text-xs sm:text-sm text-slate-400">
                       {canStart
                         ? `Đã đủ ${connectedCount} người chơi trực tuyến. Bạn có thể bắt đầu ngay!`
                         : `Cần ít nhất ${room.minPlayers} người chơi trực tuyến để bật nút bắt đầu.`}
@@ -493,7 +492,7 @@ export function LobbyScreen({
                     type="button"
                     disabled={!canStart || isStarting}
                     onClick={onStartGame}
-                    className="w-full sm:w-auto min-h-[48px] shrink-0 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl font-extrabold text-sm sm:text-base text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 active:scale-[0.99] disabled:from-slate-300 disabled:to-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed shadow-lg shadow-emerald-900/20 transition cursor-pointer"
+                    className="w-full sm:w-auto min-h-[48px] shrink-0 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl font-extrabold text-sm sm:text-base text-white bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 active:scale-[0.99] disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed shadow-lg shadow-emerald-950/50 transition cursor-pointer"
                   >
                     <Play className="w-5 h-5 fill-current" />
                     {isStarting ? 'Đang khởi tạo...' : 'Bắt đầu ván đấu'}
@@ -502,16 +501,16 @@ export function LobbyScreen({
               ) : (
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/30 text-amber-300 flex items-center justify-center shrink-0">
                       <Crown className="w-5 h-5" />
                     </div>
                     <div>
-                      <h3 className="text-sm sm:text-base font-bold text-slate-900">
+                      <h3 className="text-sm sm:text-base font-extrabold text-white">
                         Đang chờ chủ phòng bắt đầu
                       </h3>
-                      <p className="text-xs sm:text-sm text-slate-500">
+                      <p className="text-xs sm:text-sm text-slate-400">
                         Chủ phòng{' '}
-                        <span className="font-bold text-slate-800">
+                        <span className="font-bold text-slate-200">
                           {host?.name ?? '...'}
                         </span>{' '}
                         sẽ nhấn bắt đầu khi mọi người đã sẵn sàng.

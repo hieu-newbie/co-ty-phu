@@ -5,6 +5,7 @@ import {
   getTokenOption,
 } from '@shared/boardData';
 import type { GameRoom } from '@shared/types';
+import { TokenVectorIcon } from './TokenVectorIcon';
 
 interface VictoryModalProps {
   room: GameRoom;
@@ -45,15 +46,15 @@ export function VictoryModal({
   return (
     <div
       data-testid="victory-modal"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/80 backdrop-blur-md p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Tổng kết chiến thắng"
     >
-      <div className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl border-t-2 sm:border-2 border-[#D4AF37] overflow-hidden flex flex-col max-h-[92dvh] animate-sheet-up sm:animate-card-reveal">
+      <div className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl bg-slate-900/95 backdrop-blur-xl shadow-2xl border-t sm:border border-indigo-400/40 overflow-hidden flex flex-col max-h-[92dvh] animate-sheet-up sm:animate-card-reveal text-slate-100">
         {/* Hero Banner */}
-        <div className="board-felt-center px-6 pt-3 pb-6 sm:py-6 text-white text-center relative overflow-hidden shrink-0 border-x-0 border-t-0">
-          <div className="sm:hidden w-10 h-1 rounded-full bg-white/35 mx-auto mb-3" />
+        <div className="px-6 pt-3 pb-6 sm:py-6 bg-gradient-to-br from-indigo-950 via-slate-900 to-violet-950 border-b border-white/10 text-white text-center relative overflow-hidden shrink-0">
+          <div className="sm:hidden w-10 h-1 rounded-full bg-white/25 mx-auto mb-3" />
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-300 text-xs font-extrabold uppercase tracking-wider mb-3">
             <Trophy className="w-4 h-4" />
             VÁN ĐẤU KẾT THÚC • LƯỢT #{game.turnNumber}
@@ -62,17 +63,20 @@ export function VictoryModal({
           {winner && winnerToken ? (
             <>
               <div
-                className="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center text-4xl shadow-xl border-2 border-amber-300 mb-3"
-                style={{ backgroundColor: winnerToken.color }}
+                className="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center text-white shadow-xl border-2 border-amber-300 mb-3"
+                style={{
+                  backgroundColor: winnerToken.color,
+                  boxShadow: `0 0 28px ${winnerToken.color}88`,
+                }}
               >
-                {winnerToken.icon}
+                <TokenVectorIcon tokenId={winner.tokenId} className="w-8 h-8" />
               </div>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-amber-300">
-                🏆 {winner.name} là Tân Tỷ Phú!
+                {winner.name} là Tân Tỷ Phú!
               </h2>
-              <p className="text-sm text-emerald-100/85 mt-1">
+              <p className="text-sm text-slate-300 mt-1">
                 Tổng giá trị tài sản ròng:{' '}
-                <strong className="text-white">
+                <strong className="text-emerald-400 font-mono-pin">
                   {formatMoney(
                     calculatePlayerNetWorth(winner, game.properties).totalNetWorth
                   )}
@@ -86,7 +90,7 @@ export function VictoryModal({
 
         {/* Bảng Tổng kết tài sản */}
         <div className="p-5 pb-safe space-y-4 overflow-y-auto overscroll-contain custom-scrollbar flex-1">
-          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
             Bảng Tổng Kết Tài Sản Toàn Phòng
           </h3>
 
@@ -97,50 +101,50 @@ export function VictoryModal({
               return (
                 <div
                   key={player.id}
-                  className={`p-3.5 rounded-2xl border-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                  className={`p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
                     isWinner
-                      ? 'bg-amber-50/90 border-amber-400'
-                      : 'bg-slate-50 border-slate-200'
+                      ? 'bg-amber-500/15 border-amber-400/50'
+                      : 'bg-slate-800/60 border-white/10'
                   }`}
                 >
                   <div className="flex items-center gap-3">
-                    <span className="font-mono-pin text-sm font-extrabold text-slate-500 w-6">
+                    <span className="font-mono-pin text-sm font-extrabold text-slate-400 w-6">
                       #{index + 1}
                     </span>
                     <div
-                      className="w-10 h-10 rounded-xl flex items-center justify-center text-xl border-2 shrink-0"
-                      style={{
-                        backgroundColor: token.bgSoft,
-                        borderColor: token.color,
-                      }}
+                      className="w-10 h-10 rounded-xl flex items-center justify-center text-white border border-white/25 shrink-0"
+                      style={{ backgroundColor: token.color }}
                     >
-                      {token.icon}
+                      <TokenVectorIcon tokenId={player.tokenId} className="w-5 h-5" />
                     </div>
                     <div>
                       <div className="flex items-center gap-1.5">
-                        <span className="font-extrabold text-slate-900">
+                        <span className="font-extrabold text-white">
                           {player.name}
                         </span>
                         {player.isBot && (
-                          <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-purple-600 text-white">
+                          <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-violet-600 text-white">
                             BOT
                           </span>
                         )}
                         {isWinner && (
-                          <span className="inline-flex items-center gap-0.5 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-400 text-emerald-950">
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-400 text-slate-950">
                             <Crown className="w-3 h-3" />
                             Vô địch
                           </span>
                         )}
                         {player.isBankrupt && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/25 text-rose-300">
                             Phá sản
                           </span>
                         )}
                       </div>
-                      <div className="text-xs text-slate-500 mt-0.5">
-                        Tiền mặt: <strong>{formatMoney(stats.cash, true)}</strong> •{' '}
-                        {stats.propertyCount} sổ đỏ • {stats.housesCount} nhà /{' '}
+                      <div className="text-xs text-slate-400 mt-0.5">
+                        Tiền mặt:{' '}
+                        <strong className="text-slate-200 font-mono-pin">
+                          {formatMoney(stats.cash, true)}
+                        </strong>{' '}
+                        • {stats.propertyCount} sổ đỏ • {stats.housesCount} nhà /{' '}
                         {stats.hotelsCount} khách sạn
                       </div>
                     </div>
@@ -150,7 +154,7 @@ export function VictoryModal({
                     <div className="text-[10px] uppercase font-bold text-slate-400">
                       Tổng tài sản
                     </div>
-                    <div className="font-mono-pin text-base font-extrabold text-emerald-700">
+                    <div className="font-mono-pin text-base font-extrabold text-emerald-400">
                       {formatMoney(stats.totalNetWorth)}
                     </div>
                   </div>
@@ -159,19 +163,18 @@ export function VictoryModal({
             })}
           </div>
 
-          {/* Actions */}
-          <div className="flex flex-col sm:flex-row gap-2.5 pt-2 border-t border-slate-200">
+          <div className="flex flex-col sm:flex-row gap-2.5 pt-2 border-t border-white/10">
             {me?.isHost ? (
               <button
                 type="button"
                 onClick={onPlayAgain}
-                className="flex-1 min-h-[48px] py-3 px-5 rounded-2xl font-extrabold text-sm text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow transition inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="flex-1 min-h-[48px] py-3 px-5 rounded-xl font-extrabold text-sm text-white bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 shadow-lg transition inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
                 Quay lại phòng chờ (Chơi ván mới)
               </button>
             ) : (
-              <div className="flex-1 py-3 px-4 rounded-2xl bg-slate-100 text-slate-600 text-xs sm:text-sm font-medium text-center">
+              <div className="flex-1 py-3 px-4 rounded-xl bg-slate-800/80 border border-white/10 text-slate-300 text-xs sm:text-sm font-medium text-center">
                 Chờ chủ phòng mở ván mới hoặc nhấn Rời phòng
               </div>
             )}
@@ -179,7 +182,7 @@ export function VictoryModal({
             <button
               type="button"
               onClick={onLeaveRoom}
-              className="min-h-[48px] py-3 px-5 rounded-2xl font-bold text-sm text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition inline-flex items-center justify-center gap-2 cursor-pointer"
+              className="min-h-[48px] py-3 px-5 rounded-xl font-bold text-sm text-rose-300 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 transition inline-flex items-center justify-center gap-2 cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
               Rời phòng

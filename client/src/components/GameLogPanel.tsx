@@ -1,5 +1,19 @@
 import { memo, useEffect, useRef } from 'react';
-import { ScrollText } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Building2,
+  Coins,
+  Dices,
+  Gavel,
+  Handshake,
+  Home,
+  Landmark,
+  Lock,
+  Receipt,
+  ScrollText,
+  Sparkles,
+} from 'lucide-react';
 import type { GameLogEntry, GameLogType } from '@shared/types';
 
 interface GameLogPanelProps {
@@ -8,91 +22,80 @@ interface GameLogPanelProps {
   heightClass?: string;
 }
 
-function getLogBadge(type: GameLogType): { icon: string; toneCenter: string; toneCard: string } {
+function LogTypeIcon({ type }: { type: GameLogType }) {
+  const cls = 'w-3 h-3 shrink-0 mt-0.5';
+  switch (type) {
+    case 'dice':
+      return <Dices className={`${cls} text-indigo-400`} />;
+    case 'buy':
+      return <Home className={`${cls} text-emerald-400`} />;
+    case 'rent':
+      return <Coins className={`${cls} text-rose-400`} />;
+    case 'card':
+      return <Sparkles className={`${cls} text-sky-400`} />;
+    case 'tax':
+      return <Receipt className={`${cls} text-amber-400`} />;
+    case 'jail':
+      return <Lock className={`${cls} text-rose-400`} />;
+    case 'build':
+      return <Building2 className={`${cls} text-emerald-400`} />;
+    case 'mortgage':
+      return <Landmark className={`${cls} text-amber-400`} />;
+    case 'auction':
+      return <Gavel className={`${cls} text-amber-300`} />;
+    case 'trade':
+      return <Handshake className={`${cls} text-cyan-400`} />;
+    case 'debt':
+    case 'bankrupt':
+      return <AlertTriangle className={`${cls} text-rose-400`} />;
+    case 'turn':
+    default:
+      return <ArrowRight className={`${cls} text-slate-400`} />;
+  }
+}
+
+function getLogTone(type: GameLogType): { center: string; card: string } {
   switch (type) {
     case 'dice':
       return {
-        icon: '🎲',
-        toneCenter: 'text-amber-200',
-        toneCard: 'text-amber-800 bg-amber-50 border-amber-200/80',
+        center: 'text-indigo-200',
+        card: 'text-indigo-200 bg-indigo-500/10 border-indigo-400/20',
       };
     case 'buy':
+    case 'build':
       return {
-        icon: '🏠',
-        toneCenter: 'text-emerald-300',
-        toneCard: 'text-emerald-800 bg-emerald-50 border-emerald-200/80',
+        center: 'text-emerald-300',
+        card: 'text-emerald-200 bg-emerald-500/10 border-emerald-400/20',
       };
     case 'rent':
+    case 'jail':
+    case 'debt':
+    case 'bankrupt':
       return {
-        icon: '💸',
-        toneCenter: 'text-rose-300',
-        toneCard: 'text-rose-800 bg-rose-50 border-rose-200/80',
+        center: 'text-rose-300',
+        card: 'text-rose-200 bg-rose-500/10 border-rose-400/25',
       };
     case 'card':
       return {
-        icon: '🃏',
-        toneCenter: 'text-sky-300',
-        toneCard: 'text-sky-800 bg-sky-50 border-sky-200/80',
+        center: 'text-sky-300',
+        card: 'text-sky-200 bg-sky-500/10 border-sky-400/20',
       };
     case 'tax':
-      return {
-        icon: '🏛️',
-        toneCenter: 'text-orange-300',
-        toneCard: 'text-orange-800 bg-orange-50 border-orange-200/80',
-      };
-    case 'jail':
-      return {
-        icon: '⛓️',
-        toneCenter: 'text-rose-200',
-        toneCard: 'text-rose-900 bg-rose-50 border-rose-200/80',
-      };
-    case 'build':
-      return {
-        icon: '🏗️',
-        toneCenter: 'text-emerald-300',
-        toneCard: 'text-emerald-900 bg-emerald-50 border-emerald-200/80',
-      };
     case 'mortgage':
-      return {
-        icon: '🏦',
-        toneCenter: 'text-amber-300',
-        toneCard: 'text-amber-900 bg-amber-50 border-amber-200/80',
-      };
     case 'auction':
       return {
-        icon: '🔨',
-        toneCenter: 'text-yellow-300',
-        toneCard: 'text-yellow-900 bg-yellow-50 border-yellow-200/80',
+        center: 'text-amber-300',
+        card: 'text-amber-200 bg-amber-500/10 border-amber-400/20',
       };
     case 'trade':
       return {
-        icon: '🤝',
-        toneCenter: 'text-cyan-300',
-        toneCard: 'text-cyan-900 bg-cyan-50 border-cyan-200/80',
-      };
-    case 'debt':
-      return {
-        icon: '⚠️',
-        toneCenter: 'text-rose-300 font-semibold',
-        toneCard: 'text-rose-900 bg-rose-50 border-rose-300 font-semibold',
-      };
-    case 'bankrupt':
-      return {
-        icon: '💥',
-        toneCenter: 'text-rose-400 font-bold',
-        toneCard: 'text-rose-900 bg-rose-100 border-rose-300 font-bold',
-      };
-    case 'turn':
-      return {
-        icon: '➡️',
-        toneCenter: 'text-emerald-200/90',
-        toneCard: 'text-slate-700 bg-slate-100/80 border-slate-200',
+        center: 'text-cyan-300',
+        card: 'text-cyan-200 bg-cyan-500/10 border-cyan-400/20',
       };
     default:
       return {
-        icon: '📍',
-        toneCenter: 'text-slate-200',
-        toneCard: 'text-slate-700 bg-white border-slate-200/80',
+        center: 'text-slate-300',
+        card: 'text-slate-200 bg-slate-800/60 border-white/10',
       };
   }
 }
@@ -112,7 +115,6 @@ export const GameLogPanel = memo(function GameLogPanel({
 }: GameLogPanelProps) {
   const feedRef = useRef<HTMLDivElement | null>(null);
 
-  // Chỉ cuộn nội bộ danh sách log, không kéo viewport của cả trang
   useEffect(() => {
     const el = feedRef.current;
     if (!el) return;
@@ -124,13 +126,13 @@ export const GameLogPanel = memo(function GameLogPanel({
 
   if (variant === 'center') {
     return (
-      <div className="w-full rounded-xl sm:rounded-2xl bg-[#061814]/80 border border-[#D4AF37]/40 shadow-[inset_0_2px_8px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col min-h-0">
-        <div className="px-2.5 py-1 bg-gradient-to-r from-[#0d2f27]/95 via-[#10362d]/90 to-[#0d2f27]/95 border-b border-[#D4AF37]/30 flex items-center justify-between shrink-0">
-          <span className="inline-flex items-center gap-1.5 text-[10px] xl:text-[11px] font-extrabold uppercase tracking-wider text-amber-200">
-            <ScrollText className="w-3 h-3 text-[#D4AF37]" />
+      <div className="w-full rounded-xl sm:rounded-2xl bg-slate-950/65 backdrop-blur-sm border border-white/10 overflow-hidden flex flex-col min-h-0">
+        <div className="px-2.5 py-1 bg-slate-900/75 border-b border-white/10 flex items-center justify-between shrink-0">
+          <span className="inline-flex items-center gap-1.5 text-[10px] xl:text-[11px] font-bold uppercase tracking-wider text-slate-300">
+            <ScrollText className="w-3 h-3 text-indigo-400" />
             Lịch sử ván đấu
           </span>
-          <span className="text-[10px] font-semibold text-amber-100/70">
+          <span className="text-[10px] font-mono-pin font-semibold text-slate-400">
             {logs.length} sự kiện
           </span>
         </div>
@@ -141,17 +143,15 @@ export const GameLogPanel = memo(function GameLogPanel({
           className={`${heightClass} overflow-y-auto overscroll-contain touch-scroll custom-scrollbar px-2.5 py-1.5 space-y-1 text-left`}
         >
           {logs.map((entry) => {
-            const badge = getLogBadge(entry.type);
+            const tone = getLogTone(entry.type);
             return (
               <div
                 key={entry.id}
                 className="flex items-start gap-1.5 text-[10.5px] xl:text-xs leading-snug"
               >
-                <span className="shrink-0 leading-none mt-0.5">
-                  {entry.playerIcon ?? badge.icon}
-                </span>
-                <span className={`flex-1 ${badge.toneCenter}`}>{entry.text}</span>
-                <span className="shrink-0 text-[9px] text-emerald-200/45 font-mono-pin mt-0.5">
+                <LogTypeIcon type={entry.type} />
+                <span className={`flex-1 ${tone.center}`}>{entry.text}</span>
+                <span className="shrink-0 text-[9px] text-slate-500 font-mono-pin mt-0.5">
                   {formatTime(entry.timestamp)}
                 </span>
               </div>
@@ -163,36 +163,34 @@ export const GameLogPanel = memo(function GameLogPanel({
   }
 
   return (
-    <div className="bg-white/95 backdrop-blur-md rounded-3xl shadow-xl border border-white/20 overflow-hidden flex flex-col">
-      <div className="px-4 py-3 border-b border-slate-200/80 bg-slate-50/80 flex items-center justify-between shrink-0">
+    <div className="bg-slate-900/75 backdrop-blur-md rounded-2xl shadow-2xl border border-white/10 overflow-hidden flex flex-col">
+      <div className="px-4 py-3 border-b border-white/10 bg-slate-950/45 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+          <div className="w-8 h-8 rounded-xl bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 flex items-center justify-center">
             <ScrollText className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-slate-900">Lịch sử ván đấu</h3>
-            <p className="text-[11px] text-slate-500">Đồng bộ thời gian thực</p>
+            <h3 className="text-sm font-extrabold text-white">Lịch sử ván đấu</h3>
+            <p className="text-[11px] text-slate-400">Đồng bộ thời gian thực</p>
           </div>
         </div>
-        <span className="text-xs font-semibold text-slate-500 bg-slate-200/70 px-2.5 py-0.5 rounded-full">
+        <span className="text-xs font-mono-pin font-bold text-slate-300 bg-white/10 border border-white/10 px-2.5 py-0.5 rounded-full">
           {logs.length}
         </span>
       </div>
 
       <div
         ref={feedRef}
-        className={`${heightClass} overflow-y-auto overscroll-contain touch-scroll custom-scrollbar p-3 space-y-1.5 bg-slate-50/50`}
+        className={`${heightClass} overflow-y-auto overscroll-contain touch-scroll custom-scrollbar p-3 space-y-1.5 bg-slate-950/35`}
       >
         {logs.map((entry) => {
-          const badge = getLogBadge(entry.type);
+          const tone = getLogTone(entry.type);
           return (
             <div
               key={entry.id}
-              className={`flex items-start gap-2 rounded-xl border px-2.5 py-1.5 text-xs leading-snug ${badge.toneCard}`}
+              className={`flex items-start gap-2 rounded-xl border px-2.5 py-1.5 text-xs leading-snug ${tone.card}`}
             >
-              <span className="shrink-0 mt-0.5">
-                {entry.playerIcon ?? badge.icon}
-              </span>
+              <LogTypeIcon type={entry.type} />
               <span className="flex-1">{entry.text}</span>
               <span className="shrink-0 text-[10px] opacity-60 font-mono-pin">
                 {formatTime(entry.timestamp)}
