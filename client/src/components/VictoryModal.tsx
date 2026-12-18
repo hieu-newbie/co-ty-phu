@@ -50,9 +50,9 @@ export function VictoryModal({
       aria-modal="true"
       aria-label="Tổng kết chiến thắng"
     >
-      <div className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl border-t-2 sm:border-2 border-amber-300 overflow-hidden flex flex-col max-h-[92dvh] animate-sheet-up sm:animate-card-reveal">
+      <div className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl border-t-2 sm:border-2 border-[#D4AF37] overflow-hidden flex flex-col max-h-[92dvh] animate-sheet-up sm:animate-card-reveal">
         {/* Hero Banner */}
-        <div className="px-6 pt-3 pb-6 sm:py-6 bg-gradient-to-br from-emerald-900 via-teal-900 to-emerald-950 text-white text-center relative overflow-hidden shrink-0">
+        <div className="board-felt-center px-6 pt-3 pb-6 sm:py-6 text-white text-center relative overflow-hidden shrink-0 border-x-0 border-t-0">
           <div className="sm:hidden w-10 h-1 rounded-full bg-white/35 mx-auto mb-3" />
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-300 text-xs font-extrabold uppercase tracking-wider mb-3">
             <Trophy className="w-4 h-4" />

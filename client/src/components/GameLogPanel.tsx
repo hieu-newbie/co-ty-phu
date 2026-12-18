@@ -124,13 +124,13 @@ export const GameLogPanel = memo(function GameLogPanel({
 
   if (variant === 'center') {
     return (
-      <div className="w-full rounded-xl sm:rounded-2xl bg-black/30 border border-emerald-400/20 overflow-hidden flex flex-col min-h-0">
-        <div className="px-2.5 py-1 bg-black/25 border-b border-emerald-400/15 flex items-center justify-between shrink-0">
-          <span className="inline-flex items-center gap-1.5 text-[10px] xl:text-[11px] font-bold uppercase tracking-wider text-emerald-200">
-            <ScrollText className="w-3 h-3 text-amber-300" />
+      <div className="w-full rounded-xl sm:rounded-2xl bg-[#061814]/80 border border-[#D4AF37]/40 shadow-[inset_0_2px_8px_rgba(0,0,0,0.45)] overflow-hidden flex flex-col min-h-0">
+        <div className="px-2.5 py-1 bg-gradient-to-r from-[#0d2f27]/95 via-[#10362d]/90 to-[#0d2f27]/95 border-b border-[#D4AF37]/30 flex items-center justify-between shrink-0">
+          <span className="inline-flex items-center gap-1.5 text-[10px] xl:text-[11px] font-extrabold uppercase tracking-wider text-amber-200">
+            <ScrollText className="w-3 h-3 text-[#D4AF37]" />
             Lịch sử ván đấu
           </span>
-          <span className="text-[10px] font-semibold text-emerald-200/70">
+          <span className="text-[10px] font-semibold text-amber-100/70">
             {logs.length} sự kiện
           </span>
         </div>

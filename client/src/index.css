@@ -75,6 +75,298 @@
   -webkit-overflow-scrolling: touch;
 }
 
+/* ============================================================================
+   HƯỚNG 2 + HƯỚNG 3: Bàn cờ gỗ sồi cao cấp, mặt nỉ xanh rêu chỉ vàng & hiệu ứng Neon
+   ============================================================================ */
+
+/* Khung viền ngoài gỗ sồi trầm ấm có đổ bóng sâu + viền chỉ đồng ánh kim */
+.board-oak-frame {
+  background:
+    repeating-linear-gradient(
+      96deg,
+      rgba(255, 226, 175, 0.045) 0px,
+      rgba(255, 226, 175, 0.045) 2px,
+      rgba(24, 12, 6, 0.07) 2px,
+      rgba(24, 12, 6, 0.07) 7px
+    ),
+    linear-gradient(145deg, #633d24 0%, #442715 38%, #2e190d 72%, #4f2f1b 100%);
+  border: 1.5px solid rgba(212, 175, 55, 0.68);
+  box-shadow:
+    0 24px 55px -10px rgba(0, 0, 0, 0.72),
+    0 8px 22px rgba(0, 0, 0, 0.48),
+    inset 0 1px 1px rgba(255, 232, 173, 0.42),
+    inset 0 -2px 6px rgba(15, 7, 2, 0.65);
+}
+
+/* Lòng bàn cờ gỗ sẫm bao 40 ô giấy kem */
+.board-inner-tray {
+  background: linear-gradient(145deg, #1b120b 0%, #0f1b17 50%, #1a110a 100%);
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.75);
+}
+
+/* Mặt trung tâm màu xanh rêu thẫm #0B2822 vân mịn + đường viền chỉ vàng #D4AF37 */
+.board-felt-center {
+  background-color: #0b2822;
+  background-image:
+    radial-gradient(circle at 50% 44%, rgba(212, 175, 55, 0.12), transparent 56%),
+    radial-gradient(circle at 18% 22%, rgba(16, 185, 129, 0.14), transparent 46%),
+    radial-gradient(circle at 84% 78%, rgba(14, 165, 233, 0.09), transparent 48%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.018) 0px,
+      rgba(255, 255, 255, 0.018) 1px,
+      transparent 1px,
+      transparent 6px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(0, 0, 0, 0.07) 0px,
+      rgba(0, 0, 0, 0.07) 1px,
+      transparent 1px,
+      transparent 6px
+    );
+  border: 1.5px solid rgba(212, 175, 55, 0.72);
+  box-shadow:
+    inset 0 0 0 3px rgba(11, 40, 34, 0.92),
+    inset 0 0 0 4px rgba(212, 175, 55, 0.34),
+    inset 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
+/* Chồng bài 3D nghiêng (Cơ Hội & Khí Vận) */
+.deck-stack-chance {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 52%, #b45309 100%);
+  border: 1.5px solid #fde68a;
+  box-shadow:
+    -2px 2px 0 #92400e,
+    -4px 4px 0 #fde68a,
+    -6px 6px 0 #78350f,
+    -8px 10px 18px rgba(0, 0, 0, 0.55),
+    0 0 18px rgba(245, 158, 11, 0.34);
+}
+
+.deck-stack-chest {
+  background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 52%, #0369a1 100%);
+  border: 1.5px solid #bae6fd;
+  box-shadow:
+    2px 2px 0 #075985,
+    4px 4px 0 #bae6fd,
+    6px 6px 0 #0c4a6e,
+    8px 10px 18px rgba(0, 0, 0, 0.55),
+    0 0 18px rgba(14, 165, 233, 0.34);
+}
+
+/* Nền giấy kem ấm cao cấp cho 40 ô đất */
+.tile-cream-paper {
+  background: linear-gradient(180deg, #fdfaf3 0%, #faf6ee 55%, #f3ecdc 100%);
+  border-color: rgba(146, 121, 86, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.tile-corner-parchment {
+  background: radial-gradient(circle at 35% 30%, #fffdf6 0%, #f9f0d8 68%, #eedcb2 100%);
+  border-color: rgba(212, 175, 55, 0.72);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.9),
+    inset 0 -2px 5px rgba(161, 120, 42, 0.2);
+}
+
+/* Quân cờ nổi khối 3D + viền sáng phát quang khi tới lượt */
+.token-pedestal-3d {
+  box-shadow:
+    0 2px 0 rgba(0, 0, 0, 0.5),
+    0 4px 10px rgba(0, 0, 0, 0.45),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.55),
+    inset 0 -1.5px 2px rgba(0, 0, 0, 0.35);
+}
+
+@keyframes token-turn-glow {
+  0%, 100% {
+    box-shadow:
+      0 2px 0 rgba(0, 0, 0, 0.5),
+      0 0 0 2px #fde047,
+      0 0 10px 2px var(--token-glow, rgba(253, 224, 71, 0.85)),
+      inset 0 1.5px 2px rgba(255, 255, 255, 0.65);
+  }
+  50% {
+    box-shadow:
+      0 2px 0 rgba(0, 0, 0, 0.5),
+      0 0 0 2.5px #fef08a,
+      0 0 18px 4px var(--token-glow, rgba(253, 224, 71, 0.95)),
+      inset 0 1.5px 2px rgba(255, 255, 255, 0.8);
+  }
+}
+
+.token-active-glow {
+  animation: token-turn-glow 1.4s ease-in-out infinite;
+}
+
+/* Vòng sóng ánh sáng lan khi quân cờ đáp xuống ô đích */
+@keyframes token-ripple {
+  0% {
+    transform: translate3d(-50%, -50%, 0) scale(0.35);
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate3d(-50%, -50%, 0) scale(2.15);
+    opacity: 0;
+  }
+}
+
+.animate-token-ripple {
+  will-change: transform, opacity;
+  animation: token-ripple 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Chữ số tiền bay nổi (+200tr xanh lá / -100tr đỏ) */
+@keyframes money-float-up {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, 6px, 0) scale(0.78);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(-50%, -6px, 0) scale(1.12);
+  }
+  75% {
+    opacity: 1;
+    transform: translate3d(-50%, -24px, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -38px, 0) scale(0.95);
+  }
+}
+
+.animate-money-float {
+  will-change: transform, opacity;
+  animation: money-float-up 1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Lật thẻ bài 3D bay từ chồng bài Cơ Hội (trái) hoặc Khí Vận (phải) */
+.card-3d-stage {
+  perspective: 900px;
+}
+
+@keyframes card-fly-flip-chance {
+  0% {
+    opacity: 0;
+    transform: translate3d(-96px, -24px, -60px) rotate(-18deg) rotateY(180deg) scale(0.42);
+  }
+  48% {
+    opacity: 1;
+    transform: translate3d(-12px, -8px, 24px) rotate(-4deg) rotateY(75deg) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) rotateY(0deg) scale(1);
+  }
+}
+
+@keyframes card-fly-flip-chest {
+  0% {
+    opacity: 0;
+    transform: translate3d(96px, -24px, -60px) rotate(18deg) rotateY(-180deg) scale(0.42);
+  }
+  48% {
+    opacity: 1;
+    transform: translate3d(12px, -8px, 24px) rotate(4deg) rotateY(-75deg) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg) rotateY(0deg) scale(1);
+  }
+}
+
+.animate-card-fly-chance {
+  will-change: transform, opacity;
+  transform-style: preserve-3d;
+  animation: card-fly-flip-chance 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-card-fly-chest {
+  will-change: transform, opacity;
+  transform-style: preserve-3d;
+  animation: card-fly-flip-chest 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Xúc xắc 3D thực thụ (6 mặt) */
+.dice-scene {
+  perspective: 520px;
+}
+
+.die-size-responsive {
+  width: 38px;
+  height: 38px;
+  --die-half: 19px;
+}
+
+@media (min-width: 640px) {
+  .die-size-responsive {
+    width: 44px;
+    height: 44px;
+    --die-half: 22px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .die-size-responsive {
+    width: 48px;
+    height: 48px;
+    --die-half: 24px;
+  }
+}
+
+.die-size-compact {
+  width: 34px;
+  height: 34px;
+  --die-half: 17px;
+}
+
+.dice-cube {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dice-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  background: linear-gradient(145deg, #ffffff 0%, #fdf8eb 60%, #e7dec8 100%);
+  border: 1.5px solid rgba(212, 175, 55, 0.68);
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.9),
+    inset 0 -2px 5px rgba(120, 96, 52, 0.25);
+}
+
+@keyframes dice-3d-tumble-a {
+  0% { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg) translate3d(0, 0, 0); }
+  25% { transform: rotateX(190deg) rotateY(140deg) rotateZ(45deg) translate3d(0, -10px, 8px); }
+  55% { transform: rotateX(390deg) rotateY(310deg) rotateZ(-35deg) translate3d(0, -4px, 0); }
+  80% { transform: rotateX(560deg) rotateY(470deg) rotateZ(20deg) translate3d(0, -7px, 4px); }
+  100% { transform: rotateX(720deg) rotateY(630deg) rotateZ(0deg) translate3d(0, 0, 0); }
+}
+
+@keyframes dice-3d-tumble-b {
+  0% { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg) translate3d(0, 0, 0); }
+  25% { transform: rotateX(-160deg) rotateY(210deg) rotateZ(-40deg) translate3d(0, -8px, 6px); }
+  55% { transform: rotateX(-350deg) rotateY(410deg) rotateZ(30deg) translate3d(0, -11px, 10px); }
+  80% { transform: rotateX(-540deg) rotateY(580deg) rotateZ(-18deg) translate3d(0, -4px, 0); }
+  100% { transform: rotateX(-720deg) rotateY(720deg) rotateZ(0deg) translate3d(0, 0, 0); }
+}
+
+.animate-dice-3d-a {
+  animation: dice-3d-tumble-a 0.52s linear infinite;
+}
+
+.animate-dice-3d-b {
+  animation: dice-3d-tumble-b 0.56s linear infinite;
+}
+
 @keyframes dice-shake {
   0% { transform: rotate(0deg) scale(1); }
   20% { transform: rotate(-14deg) translate3d(0, -3px, 0) scale(1.06); }
@@ -86,7 +378,7 @@
 
 @keyframes token-hop {
   0% { transform: translate3d(0, 0, 0) scale(0.92); }
-  45% { transform: translate3d(0, -7px, 0) scale(1.24); }
+  45% { transform: translate3d(0, -8px, 0) scale(1.26); }
   100% { transform: translate3d(0, 0, 0) scale(1); }
 }
 
