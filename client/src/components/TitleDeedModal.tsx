@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import {
   Building2,
   Hammer,
@@ -43,7 +44,7 @@ interface TitleDeedModalProps {
   onClose: () => void;
 }
 
-export function TitleDeedModal({
+export const TitleDeedModal = memo(function TitleDeedModal({
   tile,
   ownership,
   owner,
@@ -562,4 +563,4 @@ export function TitleDeedModal({
       </div>
     </div>
   );
-}
+});

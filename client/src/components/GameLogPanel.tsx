@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { ScrollText } from 'lucide-react';
 import type { GameLogEntry, GameLogType } from '@shared/types';
 
@@ -105,23 +105,29 @@ function formatTime(ts: number): string {
   });
 }
 
-export function GameLogPanel({
+export const GameLogPanel = memo(function GameLogPanel({
   logs,
   variant = 'center',
   heightClass = 'h-32',
 }: GameLogPanelProps) {
-  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const feedRef = useRef<HTMLDivElement | null>(null);
 
+  // Chỉ cuộn nội bộ danh sách log, không kéo viewport của cả trang
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const el = feedRef.current;
+    if (!el) return;
+    el.scrollTo({
+      top: el.scrollHeight,
+      behavior: logs.length > 1 ? 'smooth' : 'auto',
+    });
   }, [logs.length]);
 
   if (variant === 'center') {
     return (
-      <div className="w-full rounded-2xl bg-black/30 border border-emerald-400/20 overflow-hidden flex flex-col">
-        <div className="px-3 py-1.5 bg-black/25 border-b border-emerald-400/15 flex items-center justify-between">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-200">
-            <ScrollText className="w-3.5 h-3.5 text-amber-300" />
+      <div className="w-full rounded-xl sm:rounded-2xl bg-black/30 border border-emerald-400/20 overflow-hidden flex flex-col min-h-0">
+        <div className="px-2.5 py-1 bg-black/25 border-b border-emerald-400/15 flex items-center justify-between shrink-0">
+          <span className="inline-flex items-center gap-1.5 text-[10px] xl:text-[11px] font-bold uppercase tracking-wider text-emerald-200">
+            <ScrollText className="w-3 h-3 text-amber-300" />
             Lịch sử ván đấu
           </span>
           <span className="text-[10px] font-semibold text-emerald-200/70">
@@ -130,15 +136,16 @@ export function GameLogPanel({
         </div>
 
         <div
+          ref={feedRef}
           data-testid="game-log-feed"
-          className={`${heightClass} overflow-y-auto custom-scrollbar px-3 py-2 space-y-1.5 text-left`}
+          className={`${heightClass} overflow-y-auto overscroll-contain touch-scroll custom-scrollbar px-2.5 py-1.5 space-y-1 text-left`}
         >
           {logs.map((entry) => {
             const badge = getLogBadge(entry.type);
             return (
               <div
                 key={entry.id}
-                className="flex items-start gap-1.5 text-[11px] sm:text-xs leading-snug"
+                className="flex items-start gap-1.5 text-[10.5px] xl:text-xs leading-snug"
               >
                 <span className="shrink-0 leading-none mt-0.5">
                   {entry.playerIcon ?? badge.icon}
@@ -150,7 +157,6 @@ export function GameLogPanel({
               </div>
             );
           })}
-          <div ref={bottomRef} />
         </div>
       </div>
     );
@@ -158,7 +164,7 @@ export function GameLogPanel({
 
   return (
     <div className="bg-white/95 backdrop-blur-md rounded-3xl shadow-xl border border-white/20 overflow-hidden flex flex-col">
-      <div className="px-4 py-3 border-b border-slate-200/80 bg-slate-50/80 flex items-center justify-between">
+      <div className="px-4 py-3 border-b border-slate-200/80 bg-slate-50/80 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
             <ScrollText className="w-4 h-4" />
@@ -174,7 +180,8 @@ export function GameLogPanel({
       </div>
 
       <div
-        className={`${heightClass} overflow-y-auto custom-scrollbar p-3 space-y-1.5 bg-slate-50/50`}
+        ref={feedRef}
+        className={`${heightClass} overflow-y-auto overscroll-contain touch-scroll custom-scrollbar p-3 space-y-1.5 bg-slate-50/50`}
       >
         {logs.map((entry) => {
           const badge = getLogBadge(entry.type);
@@ -193,8 +200,7 @@ export function GameLogPanel({
             </div>
           );
         })}
-        <div ref={bottomRef} />
       </div>
     </div>
   );
-}
+});

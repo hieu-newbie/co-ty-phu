@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import type { DiceRollResult } from '@shared/types';
 
 interface DiceDisplayProps {
@@ -32,7 +32,7 @@ function SingleDie({
   return (
     <div
       className={`${
-        compact ? 'w-10 h-10 p-1.5 rounded-xl' : 'w-12 h-12 sm:w-14 sm:h-14 p-2 rounded-2xl'
+        compact ? 'w-10 h-10 p-1.5 rounded-xl' : 'w-10 h-10 sm:w-11 sm:h-11 xl:w-12 xl:h-12 p-1.5 sm:p-2 rounded-xl sm:rounded-2xl'
       } bg-gradient-to-br from-white via-amber-50/40 to-slate-100 border-2 border-amber-200/90 shadow-lg shadow-black/30 grid grid-cols-3 grid-rows-3 gap-0.5 place-items-center select-none ${
         rolling ? 'animate-dice-shake' : 'transition-transform duration-200'
       }`}
@@ -59,7 +59,7 @@ function SingleDie({
   );
 }
 
-export function DiceDisplay({
+export const DiceDisplay = memo(function DiceDisplay({
   lastDice,
   isRolling,
   compact = false,
@@ -108,4 +108,4 @@ export function DiceDisplay({
       )}
     </div>
   );
-}
+});

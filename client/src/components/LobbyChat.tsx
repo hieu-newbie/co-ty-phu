@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { memo, useEffect, useRef, useState, type FormEvent } from 'react';
 import { MessageCircle, Send } from 'lucide-react';
 import { QUICK_CHAT_PRESETS } from '@shared/boardData';
 import type { ChatMessage } from '@shared/types';
@@ -10,6 +10,8 @@ interface LobbyChatProps {
   onSendMessage: (text: string) => void;
   title?: string;
   heightClass?: string;
+  compact?: boolean;
+  fillHeight?: boolean;
 }
 
 function formatTime(timestamp: number): string {
@@ -20,19 +22,27 @@ function formatTime(timestamp: number): string {
   });
 }
 
-export function LobbyChat({
+export const LobbyChat = memo(function LobbyChat({
   messages,
   currentPlayerId,
   disabled = false,
   onSendMessage,
   title = 'Chat phòng chờ',
   heightClass = 'h-[360px] sm:h-[420px]',
+  compact = false,
+  fillHeight = false,
 }: LobbyChatProps) {
   const [text, setText] = useState('');
-  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const feedRef = useRef<HTMLDivElement | null>(null);
 
+  // Chỉ cuộn bên trong khung chat, TUYỆT ĐỐI không gọi scrollIntoView làm nhảy trang chính
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const el = feedRef.current;
+    if (!el) return;
+    el.scrollTo({
+      top: el.scrollHeight,
+      behavior: messages.length > 1 ? 'smooth' : 'auto',
+    });
   }, [messages.length]);
 
   const handleSubmit = (e: FormEvent) => {
@@ -44,28 +54,51 @@ export function LobbyChat({
   };
 
   return (
-    <div className="bg-white/95 backdrop-blur-md rounded-3xl shadow-xl shadow-black/25 border border-white/20 flex flex-col overflow-hidden">
+    <div
+      className={`bg-white/95 backdrop-blur-md ${
+        compact ? 'rounded-2xl' : 'rounded-3xl'
+      } shadow-xl shadow-black/25 border border-white/20 flex flex-col overflow-hidden ${
+        fillHeight ? 'h-full min-h-0' : ''
+      }`}
+    >
       {/* Header */}
-      <div className="px-4 py-3.5 border-b border-slate-200/80 flex items-center justify-between bg-slate-50/80">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+      <div
+        className={`${
+          compact ? 'px-3 py-2' : 'px-4 py-3.5'
+        } border-b border-slate-200/80 flex items-center justify-between bg-slate-50/80 shrink-0`}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <div
+            className={`${
+              compact ? 'w-7 h-7 rounded-lg' : 'w-8 h-8 rounded-xl'
+            } bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0`}
+          >
             <MessageCircle className="w-4 h-4" />
           </div>
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">{title}</h3>
-            <p className="text-[11px] text-slate-500">
-              Trao đổi nhanh với mọi người trong phòng
-            </p>
+          <div className="min-w-0">
+            <h3 className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+              {title}
+            </h3>
+            {!compact && (
+              <p className="text-[11px] text-slate-500">
+                Trao đổi nhanh với mọi người trong phòng
+              </p>
+            )}
           </div>
         </div>
-        <span className="text-xs font-semibold text-slate-500 bg-slate-200/70 px-2.5 py-0.5 rounded-full">
+        <span className="text-xs font-semibold text-slate-500 bg-slate-200/70 px-2.5 py-0.5 rounded-full shrink-0">
           {messages.length}
         </span>
       </div>
 
       {/* Messages Feed */}
       <div
-        className={`${heightClass} overflow-y-auto custom-scrollbar p-4 space-y-3 bg-slate-50/40`}
+        ref={feedRef}
+        className={`${
+          fillHeight ? 'flex-1 min-h-0' : heightClass
+        } overflow-y-auto overscroll-contain touch-scroll custom-scrollbar ${
+          compact ? 'p-3 space-y-2' : 'p-4 space-y-3'
+        } bg-slate-50/40`}
       >
         {messages.length === 0 ? (
           <div className="h-full flex items-center justify-center text-sm text-slate-400">
@@ -118,18 +151,23 @@ export function LobbyChat({
             );
           })
         )}
-        <div ref={bottomRef} />
       </div>
 
       {/* Quick Chat Chips */}
-      <div className="px-3 pt-2.5 pb-1.5 border-t border-slate-200/70 bg-white flex gap-1.5 overflow-x-auto custom-scrollbar">
+      <div
+        className={`${
+          compact ? 'px-2.5 pt-1.5 pb-1' : 'px-3 pt-2.5 pb-1.5'
+        } border-t border-slate-200/70 bg-white flex gap-1.5 overflow-x-auto custom-scrollbar shrink-0`}
+      >
         {QUICK_CHAT_PRESETS.map((preset) => (
           <button
             key={preset}
             type="button"
             disabled={disabled}
             onClick={() => onSendMessage(preset)}
-            className="shrink-0 min-h-[38px] text-xs font-medium px-3 py-1.5 rounded-full bg-slate-100 hover:bg-emerald-50 hover:text-emerald-800 hover:border-emerald-300 text-slate-700 border border-slate-200 transition cursor-pointer disabled:opacity-50"
+            className={`shrink-0 ${
+              compact ? 'min-h-[30px] text-[11px] px-2.5 py-1' : 'min-h-[38px] text-xs px-3 py-1.5'
+            } font-medium rounded-full bg-slate-100 hover:bg-emerald-50 hover:text-emerald-800 hover:border-emerald-300 text-slate-700 border border-slate-200 transition cursor-pointer disabled:opacity-50`}
           >
             {preset}
           </button>
@@ -139,7 +177,7 @@ export function LobbyChat({
       {/* Input Bar */}
       <form
         onSubmit={handleSubmit}
-        className="p-3 bg-white flex items-center gap-2"
+        className={`${compact ? 'p-2' : 'p-3'} bg-white flex items-center gap-2 shrink-0`}
       >
         <input
           type="text"
@@ -148,17 +186,21 @@ export function LobbyChat({
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="Nhập tin nhắn..."
-          className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 transition"
+          className={`flex-1 min-w-0 ${
+            compact ? 'min-h-[38px] px-3 py-1.5 text-xs' : 'min-h-[44px] px-3.5 py-2.5 text-sm'
+          } rounded-xl border border-slate-300 bg-slate-50 text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 transition`}
         />
         <button
           type="submit"
           disabled={disabled || !text.trim()}
           aria-label="Gửi tin nhắn"
-          className="shrink-0 min-w-[44px] min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center transition cursor-pointer shadow-sm"
+          className={`shrink-0 ${
+            compact ? 'min-w-[38px] min-h-[38px]' : 'min-w-[44px] min-h-[44px]'
+          } rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center transition cursor-pointer shadow-sm`}
         >
           <Send className="w-4 h-4" />
         </button>
       </form>
     </div>
   );
-}
+});

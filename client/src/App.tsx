@@ -307,12 +307,17 @@ export function App() {
       });
   };
 
-  const handleSendChat = (text: string) => {
-    if (!room || !playerId) return;
-    void p2pClient
-      .emitAction('room:chat', { roomCode: room.code, playerId, text })
-      .then(handleActionResponse);
-  };
+  const roomCode = room?.code ?? null;
+
+  const handleSendChat = useCallback(
+    (text: string) => {
+      if (!roomCode || !playerId) return;
+      void p2pClient
+        .emitAction('room:chat', { roomCode, playerId, text })
+        .then(handleActionResponse);
+    },
+    [roomCode, playerId, handleActionResponse]
+  );
 
   const handleStartGame = () => {
     if (!room || !playerId) return;
@@ -342,7 +347,7 @@ export function App() {
       .then(handleActionResponse);
   };
 
-  const handleLeaveRoom = () => {
+  const handleLeaveRoom = useCallback(() => {
     const current = activeSessionRef.current;
     if (current) {
       void p2pClient.emitAction('room:leave', {
@@ -362,13 +367,13 @@ export function App() {
     if (window.location.search.includes('room=')) {
       window.history.replaceState({}, '', window.location.pathname);
     }
-  };
+  }, []);
 
   const gameActions: GameActions = useMemo(() => {
     const emitSimple = (event: P2PEventName) => {
-      if (!room || !playerId) return;
+      if (!roomCode || !playerId) return;
       void p2pClient
-        .emitAction(event, { roomCode: room.code, playerId })
+        .emitAction(event, { roomCode, playerId })
         .then(handleActionResponse);
     };
 
@@ -380,9 +385,9 @@ export function App() {
         | 'game:unmortgageProperty',
       tileId: number
     ) => {
-      if (!room || !playerId) return;
+      if (!roomCode || !playerId) return;
       void p2pClient
-        .emitAction(event, { roomCode: room.code, playerId, tileId })
+        .emitAction(event, { roomCode, playerId, tileId })
         .then(handleActionResponse);
     };
 
@@ -399,10 +404,10 @@ export function App() {
       onMortgage: (tileId) => emitProperty('game:mortgageProperty', tileId),
       onUnmortgage: (tileId) => emitProperty('game:unmortgageProperty', tileId),
       onAuctionBid: (amount) => {
-        if (!room || !playerId) return;
+        if (!roomCode || !playerId) return;
         void p2pClient
           .emitAction('game:auctionBid', {
-            roomCode: room.code,
+            roomCode,
             playerId,
             amount,
           })
@@ -410,20 +415,20 @@ export function App() {
       },
       onAuctionPass: () => emitSimple('game:auctionPass'),
       onProposeTrade: (draft) => {
-        if (!room || !playerId) return;
+        if (!roomCode || !playerId) return;
         void p2pClient
           .emitAction('game:proposeTrade', {
-            roomCode: room.code,
+            roomCode,
             playerId,
             ...draft,
           })
           .then(handleActionResponse);
       },
       onRespondTrade: (tradeId, accept) => {
-        if (!room || !playerId) return;
+        if (!roomCode || !playerId) return;
         void p2pClient
           .emitAction('game:respondTrade', {
-            roomCode: room.code,
+            roomCode,
             playerId,
             tradeId,
             accept,
@@ -435,7 +440,7 @@ export function App() {
       onDeclareBankruptcy: () => emitSimple('game:declareBankruptcy'),
       onPlayAgain: () => emitSimple('room:playAgain'),
     };
-  }, [room, playerId, handleActionResponse]);
+  }, [roomCode, playerId, handleActionResponse]);
 
   if (isRestoring) {
     return (
