@@ -3,6 +3,7 @@ import { Loader2, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import type { GameRoom, PlayerTokenId, SimpleActionResponse } from '@shared/types';
 import { GameBoard, type GameActions } from './components/GameBoard';
 import { HomeScreen } from './components/HomeScreen';
+import { usePwaInstall } from './components/InstallAppBanner';
 import { LobbyScreen } from './components/LobbyScreen';
 import { socket } from './lib/socket';
 import { soundEngine } from './lib/sound';
@@ -37,6 +38,7 @@ export function App() {
 
   const [isConnected, setIsConnected] = useState(socket.connected);
   const [soundEnabled, setSoundEnabled] = useState(() => soundEngine.isEnabled());
+  const pwaInstall = usePwaInstall();
   const [isRestoring, setIsRestoring] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
@@ -496,7 +498,7 @@ export function App() {
           onClick={handleToggleSound}
           aria-label={soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'}
           title={soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'}
-          className="fixed top-3 right-3 z-40 min-w-[44px] min-h-[44px] px-3 rounded-2xl bg-emerald-950/85 hover:bg-emerald-900 text-emerald-100 border border-emerald-400/35 shadow-lg backdrop-blur-md inline-flex items-center justify-center gap-1.5 text-xs font-bold transition cursor-pointer"
+          className="fixed top-safe right-3 z-40 min-w-[44px] min-h-[44px] px-3 rounded-2xl bg-emerald-950/85 hover:bg-emerald-900 text-emerald-100 border border-emerald-400/35 shadow-lg backdrop-blur-md inline-flex items-center justify-center gap-1.5 text-xs font-bold transition cursor-pointer"
         >
           {soundEnabled ? (
             <Volume2 className="w-4 h-4 text-amber-300" />
@@ -526,6 +528,10 @@ export function App() {
           isConnected={isConnected}
           isSubmitting={isSubmitting}
           errorMessage={errorMessage}
+          canInstallApp={pwaInstall.canInstallNative}
+          showIosInstallHint={pwaInstall.showIosHint}
+          onInstallApp={pwaInstall.promptInstall}
+          onDismissIosHint={pwaInstall.dismissIos}
           onPlayerNameChange={handlePlayerNameChange}
           onTokenChange={handleTokenChange}
           onCreateRoom={handleCreateRoom}
@@ -539,6 +545,10 @@ export function App() {
           isConnected={isConnected}
           isStarting={isStarting}
           errorMessage={errorMessage}
+          canInstallApp={pwaInstall.canInstallNative}
+          showIosInstallHint={pwaInstall.showIosHint}
+          onInstallApp={pwaInstall.promptInstall}
+          onDismissIosHint={pwaInstall.dismissIos}
           onSelectToken={handleSelectTokenInLobby}
           onAddBot={handleAddBot}
           onRemoveBot={handleRemoveBot}

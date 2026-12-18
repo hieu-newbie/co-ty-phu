@@ -74,48 +74,51 @@ export function AuctionModal({
   return (
     <div
       data-testid="auction-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-3 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Phiên đấu giá trực tiếp"
     >
-      <div className="w-full max-w-lg rounded-3xl bg-white shadow-2xl border-2 border-amber-300 overflow-hidden animate-card-reveal">
+      <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl border-t-2 sm:border-2 border-amber-300 overflow-hidden flex flex-col max-h-[92dvh] animate-sheet-up sm:animate-card-reveal">
         {/* Header */}
         <div
-          className="px-5 py-4 flex items-center justify-between gap-3"
+          className="px-5 pt-3 pb-4 sm:py-4 shrink-0"
           style={{ backgroundColor: headerBg, color: headerText }}
         >
-          <div>
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest opacity-90">
-              <Gavel className="w-3.5 h-3.5" />
-              ĐẤU GIÁ THỜI GIAN THỰC
+          <div className="sm:hidden w-10 h-1 rounded-full bg-white/40 mx-auto mb-2.5" />
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest opacity-90">
+                <Gavel className="w-3.5 h-3.5" />
+                ĐẤU GIÁ THỜI GIAN THỰC
+              </div>
+              <h2 className="text-xl font-extrabold leading-tight mt-0.5">
+                {tile?.name ?? `Ô #${auction.tileId}`}
+              </h2>
+              <p className="text-xs opacity-90">
+                Giá niêm yết gốc: <strong>{formatMoney(auction.originalPrice)}</strong>
+              </p>
             </div>
-            <h2 className="text-xl font-extrabold leading-tight mt-0.5">
-              {tile?.name ?? `Ô #${auction.tileId}`}
-            </h2>
-            <p className="text-xs opacity-90">
-              Giá niêm yết gốc: <strong>{formatMoney(auction.originalPrice)}</strong>
-            </p>
-          </div>
 
-          {/* Đồng hồ đếm ngược */}
-          <div
-            data-testid="auction-timer"
-            className={`shrink-0 w-16 h-16 rounded-2xl flex flex-col items-center justify-center border-2 shadow-lg ${
-              secondsLeft <= 3
-                ? 'bg-rose-600 text-white border-rose-200 animate-pulse'
-                : 'bg-black/25 text-white border-white/40'
-            }`}
-          >
-            <Clock className="w-3.5 h-3.5 opacity-85" />
-            <span className="font-mono-pin text-2xl font-extrabold leading-none mt-0.5">
-              {secondsLeft}s
-            </span>
+            {/* Đồng hồ đếm ngược */}
+            <div
+              data-testid="auction-timer"
+              className={`shrink-0 w-16 h-16 rounded-2xl flex flex-col items-center justify-center border-2 shadow-lg ${
+                secondsLeft <= 3
+                  ? 'bg-rose-600 text-white border-rose-200 animate-pulse'
+                  : 'bg-black/25 text-white border-white/40'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5 opacity-85" />
+              <span className="font-mono-pin text-2xl font-extrabold leading-none mt-0.5">
+                {secondsLeft}s
+              </span>
+            </div>
           </div>
         </div>
 
         {/* Thanh tiến độ đếm ngược */}
-        <div className="h-2 w-full bg-slate-200 overflow-hidden">
+        <div className="h-2 w-full bg-slate-200 overflow-hidden shrink-0">
           <div
             className={`h-full transition-all duration-150 ${
               secondsLeft <= 3
@@ -128,7 +131,7 @@ export function AuctionModal({
           />
         </div>
 
-        <div className="p-5 space-y-4">
+        <div className="p-4 sm:p-5 pb-safe space-y-4 overflow-y-auto overscroll-contain custom-scrollbar flex-1">
           {/* Giá cao nhất hiện tại */}
           <div className="rounded-2xl bg-amber-50 border-2 border-amber-200 p-4 text-center">
             <div className="text-xs font-bold uppercase tracking-wider text-amber-800">

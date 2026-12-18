@@ -145,7 +145,7 @@ export function TradeCreateModal({
         key={tileId}
         type="button"
         onClick={onClick}
-        className={`flex items-center justify-between gap-2 w-full px-2.5 py-2 rounded-xl border text-left text-xs font-semibold transition cursor-pointer ${
+        className={`min-h-[44px] flex items-center justify-between gap-2 w-full px-3 py-2 rounded-xl border text-left text-xs font-semibold transition cursor-pointer ${
           selected
             ? 'bg-emerald-50 border-emerald-500 text-emerald-950 shadow-sm'
             : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700'
@@ -171,37 +171,40 @@ export function TradeCreateModal({
   return (
     <div
       data-testid="trade-create-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-3 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm p-0 sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Tạo đề nghị giao dịch"
     >
       <div
-        className="w-full max-w-2xl rounded-3xl bg-white shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90dvh] animate-card-reveal"
+        className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl border-t sm:border border-slate-200 overflow-hidden flex flex-col max-h-[92dvh] animate-sheet-up sm:animate-card-reveal"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 bg-gradient-to-r from-cyan-800 to-emerald-800 text-white flex items-center justify-between">
-          <div>
-            <h2 className="text-base sm:text-lg font-extrabold flex items-center gap-2">
-              <Handshake className="w-5 h-5 text-amber-300" />
-              Giao dịch & Trao đổi Tài sản
-            </h2>
-            <p className="text-xs text-cyan-100/85">
-              Chỉ được trao đổi các ô đất chưa xây nhà trên toàn nhóm màu
-            </p>
+        <div className="px-5 pt-3 pb-4 sm:py-4 bg-gradient-to-r from-cyan-800 to-emerald-800 text-white shrink-0">
+          <div className="sm:hidden w-10 h-1 rounded-full bg-white/35 mx-auto mb-2.5" />
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base sm:text-lg font-extrabold flex items-center gap-2">
+                <Handshake className="w-5 h-5 text-amber-300" />
+                Giao dịch & Trao đổi Tài sản
+              </h2>
+              <p className="text-xs text-cyan-100/85">
+                Chỉ được trao đổi các ô đất chưa xây nhà trên toàn nhóm màu
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Đóng giao dịch"
+              className="min-w-[44px] min-h-[44px] rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer shrink-0"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Đóng giao dịch"
-            className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
 
-        <div className="p-4 sm:p-5 overflow-y-auto custom-scrollbar space-y-4">
+        <div className="p-4 sm:p-5 pb-safe overflow-y-auto overscroll-contain custom-scrollbar space-y-4 flex-1">
           {/* Chọn đối tác */}
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
@@ -216,7 +219,7 @@ export function TradeCreateModal({
                     key={p.id}
                     type="button"
                     onClick={() => handleSelectPartner(p.id)}
-                    className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl border-2 text-xs font-bold transition cursor-pointer ${
+                    className={`min-h-[44px] inline-flex items-center gap-2 px-3 py-2 rounded-xl border-2 text-xs font-bold transition cursor-pointer ${
                       active
                         ? 'bg-emerald-50 border-emerald-600 text-emerald-950'
                         : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
@@ -485,13 +488,14 @@ export function TradeIncomingModal({
   return (
     <div
       data-testid="trade-incoming-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Đề nghị giao dịch"
     >
-      <div className="w-full max-w-lg rounded-3xl bg-white shadow-2xl border-2 border-cyan-300 overflow-hidden animate-card-reveal">
-        <div className="px-5 py-4 bg-gradient-to-r from-cyan-700 to-emerald-700 text-white">
+      <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl border-t-2 sm:border-2 border-cyan-300 overflow-hidden flex flex-col max-h-[90dvh] animate-sheet-up sm:animate-card-reveal">
+        <div className="px-5 pt-3 pb-4 sm:py-4 bg-gradient-to-r from-cyan-700 to-emerald-700 text-white shrink-0">
+          <div className="sm:hidden w-10 h-1 rounded-full bg-white/35 mx-auto mb-2.5" />
           <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest opacity-90">
             <Handshake className="w-4 h-4 text-amber-300" />
             ĐỀ NGHỊ GIAO DỊCH MỚI
@@ -501,7 +505,7 @@ export function TradeIncomingModal({
           </h2>
         </div>
 
-        <div className="p-5 space-y-4">
+        <div className="p-5 pb-safe space-y-4 overflow-y-auto overscroll-contain custom-scrollbar flex-1">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5 space-y-2">
               <div className="text-xs font-extrabold uppercase tracking-wider text-emerald-800">

@@ -160,6 +160,7 @@ export function GameBoard({
   const [tradeModalPartnerId, setTradeModalPartnerId] = useState<string | null>(null);
   const [showTradeModal, setShowTradeModal] = useState(false);
   const [confirmBankrupt, setConfirmBankrupt] = useState(false);
+  const [cardSheetDismissedId, setCardSheetDismissedId] = useState<string | null>(null);
 
   // Điều hướng Bottom Navigation 4 tab cho Mobile (< lg)
   const [mobileNav, setMobileNav] = useState<MobileNavTab>('board');
@@ -952,7 +953,7 @@ export function GameBoard({
   );
 
   return (
-    <div className="min-h-dvh px-2 py-2.5 pb-24 sm:px-5 sm:py-4 lg:pb-5">
+    <div className="min-h-dvh pt-safe pb-mobile-nav px-2 sm:px-5 sm:py-4 lg:pb-5 overflow-x-hidden">
       <div className="max-w-[1440px] mx-auto space-y-2.5 sm:space-y-4">
         {/* Top Header */}
         <header className="bg-white/95 backdrop-blur-md rounded-2xl shadow-lg border border-white/20 px-3 py-2 sm:px-5 sm:py-3 flex items-center justify-between gap-2">
@@ -1096,8 +1097,8 @@ export function GameBoard({
               mobileNav === 'board' ? 'block' : 'hidden lg:block'
             } lg:col-span-8 space-y-2.5 sm:space-y-3`}
           >
-            {/* Board container: tự scale vừa khít màn hình mobile 375px không tràn ngang */}
-            <div className="bg-emerald-900/75 backdrop-blur-md rounded-2xl sm:rounded-3xl p-1 sm:p-2.5 border border-emerald-500/25 shadow-2xl">
+            {/* Board container: tự scale vừa khít màn hình nhỏ (< 768px), không bao giờ tràn ngang */}
+            <div className="bg-emerald-900/75 backdrop-blur-md rounded-2xl sm:rounded-3xl p-1 sm:p-2.5 border border-emerald-500/25 shadow-2xl overflow-hidden max-w-[100vw]">
               <div
                 data-testid="monopoly-board-grid"
                 className="w-full max-w-[780px] mx-auto aspect-square grid gap-[1.5px] sm:gap-[3px] bg-emerald-950 p-[3px] sm:p-1.5 rounded-xl sm:rounded-2xl border border-emerald-700/60"
@@ -1681,6 +1682,86 @@ export function GameBoard({
             isConnected={isConnected}
             onRespond={actions.onRespondTrade}
           />
+        )}
+
+      {/* Mobile Bottom Sheet cho Thẻ Cơ Hội / Khí Vận để dễ đọc rõ trên điện thoại */}
+      {room.status === 'playing' &&
+        game.turnPhase === 'CARD_EFFECT' &&
+        game.activeCard &&
+        cardSheetDismissedId !==
+          `${game.turnNumber}-${game.activeCard.card.id}` && (
+          <div
+            data-testid="mobile-card-sheet"
+            className="sm:hidden fixed inset-0 z-50 flex items-end justify-center bg-black/65 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Chi tiết thẻ bài"
+          >
+            <div
+              className={`w-full rounded-t-3xl shadow-2xl border-t-2 p-5 pb-safe space-y-4 animate-sheet-up ${
+                game.activeCard.card.deck === 'chance'
+                  ? 'bg-gradient-to-b from-amber-50 to-white border-amber-400'
+                  : 'bg-gradient-to-b from-sky-50 to-white border-sky-400'
+              }`}
+            >
+              <div className="w-10 h-1 rounded-full bg-slate-300 mx-auto" />
+              <div className="flex items-start justify-between gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider px-3 py-1 rounded-full ${
+                    game.activeCard.card.deck === 'chance'
+                      ? 'bg-amber-400 text-emerald-950'
+                      : 'bg-sky-600 text-white'
+                  }`}
+                >
+                  <span>
+                    {game.activeCard.card.deck === 'chance' ? '❓' : '🎁'}
+                  </span>
+                  <span>
+                    {game.activeCard.card.deck === 'chance'
+                      ? 'Thẻ Cơ Hội'
+                      : 'Thẻ Khí Vận'}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCardSheetDismissedId(
+                      `${game.turnNumber}-${game.activeCard!.card.id}`
+                    )
+                  }
+                  aria-label="Thu gọn thẻ bài"
+                  className="min-w-[44px] min-h-[44px] -mt-2 -mr-2 rounded-full hover:bg-slate-200/70 text-slate-500 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                <h3 className="text-xl font-extrabold text-slate-900 leading-tight">
+                  {game.activeCard.card.title}
+                </h3>
+                <p className="text-sm text-slate-700 leading-relaxed">
+                  {game.activeCard.card.description}
+                </p>
+              </div>
+
+              {isMyTurn ? (
+                <button
+                  type="button"
+                  disabled={!isConnected}
+                  onClick={actions.onResolveCard}
+                  className="w-full min-h-[48px] py-3 px-4 rounded-2xl font-extrabold text-sm text-emerald-950 bg-gradient-to-r from-amber-300 to-yellow-400 hover:from-amber-200 hover:to-yellow-300 shadow-lg inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  <Sparkles className="w-5 h-5" />
+                  Áp dụng thẻ bài
+                </button>
+              ) : (
+                <div className="rounded-xl bg-slate-100 py-3 px-4 text-center text-xs font-semibold text-slate-600">
+                  Đang chờ <strong>{activePlayer?.name}</strong> áp dụng thẻ...
+                </div>
+              )}
+            </div>
+          </div>
         )}
 
       {/* Màn hình Chiến thắng & Tổng kết tài sản */}

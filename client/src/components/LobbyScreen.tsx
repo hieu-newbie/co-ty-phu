@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { PLAYER_TOKENS, getTokenOption } from '@shared/boardData';
 import type { GameRoom, PlayerTokenId } from '@shared/types';
+import { InstallAppButton, IosInstallBanner } from './InstallAppBanner';
 import { LobbyChat } from './LobbyChat';
 
 interface LobbyScreenProps {
@@ -24,6 +25,10 @@ interface LobbyScreenProps {
   isConnected: boolean;
   isStarting: boolean;
   errorMessage: string | null;
+  canInstallApp: boolean;
+  showIosInstallHint: boolean;
+  onInstallApp: () => void;
+  onDismissIosHint: () => void;
   onSelectToken: (tokenId: PlayerTokenId) => void;
   onAddBot: () => void;
   onRemoveBot: (botId: string) => void;
@@ -63,6 +68,10 @@ export function LobbyScreen({
   isConnected,
   isStarting,
   errorMessage,
+  canInstallApp,
+  showIosInstallHint,
+  onInstallApp,
+  onDismissIosHint,
   onSelectToken,
   onAddBot,
   onRemoveBot,
@@ -102,8 +111,15 @@ export function LobbyScreen({
   };
 
   return (
-    <div className="min-h-dvh px-3 py-4 sm:px-6 sm:py-6">
+    <div className="min-h-dvh pt-safe pb-safe px-3 py-4 sm:px-6 sm:py-6 overflow-x-hidden">
       <div className="max-w-6xl mx-auto space-y-4 sm:space-y-5">
+        {showIosInstallHint && (
+          <IosInstallBanner
+            visible={showIosInstallHint}
+            onDismiss={onDismissIosHint}
+          />
+        )}
+
         {/* Top Room Header Bar */}
         <header className="bg-white/95 backdrop-blur-md rounded-3xl shadow-xl shadow-black/25 border border-white/20 p-4 sm:p-5">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -147,6 +163,11 @@ export function LobbyScreen({
 
             {/* Action Buttons */}
             <div className="flex flex-wrap items-center gap-2">
+              <InstallAppButton
+                canInstall={canInstallApp}
+                onInstall={onInstallApp}
+              />
+
               <button
                 type="button"
                 onClick={handleCopyCode}
@@ -350,7 +371,7 @@ export function LobbyScreen({
                           onClick={() => onRemoveBot(player.id)}
                           aria-label={`Xóa ${player.name}`}
                           title="Xóa Bot khỏi phòng"
-                          className="min-w-[36px] min-h-[36px] shrink-0 rounded-xl bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 border border-slate-200 hover:border-rose-300 flex items-center justify-center transition cursor-pointer disabled:opacity-40"
+                          className="min-w-[44px] min-h-[44px] shrink-0 rounded-xl bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 border border-slate-200 hover:border-rose-300 flex items-center justify-center transition cursor-pointer disabled:opacity-40"
                         >
                           <X className="w-4 h-4" />
                         </button>
@@ -427,7 +448,7 @@ export function LobbyScreen({
                             ? `Đã được ${owner?.name} chọn`
                             : `${option.name} (${option.colorName})`
                         }
-                        className={`flex flex-col items-center justify-center py-2 px-1.5 rounded-xl border-2 transition ${
+                        className={`min-h-[54px] flex flex-col items-center justify-center py-2 px-1.5 rounded-xl border-2 transition ${
                           isMine
                             ? 'shadow-sm cursor-default'
                             : isTakenByOther

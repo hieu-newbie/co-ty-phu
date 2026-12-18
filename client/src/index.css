@@ -5,7 +5,8 @@
 @layer base {
   html,
   body {
-    overflow-x: clip;
+    overflow-x: hidden;
+    overscroll-behavior-y: contain;
   }
 
   body {
@@ -18,6 +19,15 @@
       linear-gradient(160deg, #04241e 0%, #07332b 48%, #041d18 100%);
     background-attachment: fixed;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  [role='button'] {
+    touch-action: manipulation;
   }
 
   .font-mono-pin {
@@ -41,8 +51,13 @@
 }
 
 @keyframes card-reveal {
-  0% { opacity: 0; transform: scale(0.92) translateY(6px); }
+  0% { opacity: 0; transform: scale(0.94) translateY(8px); }
   100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes sheet-up {
+  0% { opacity: 0; transform: translateY(24px); }
+  100% { opacity: 1; transform: translateY(0); }
 }
 
 .animate-dice-shake {
@@ -57,8 +72,25 @@
   animation: card-reveal 0.24s ease-out forwards;
 }
 
+.animate-sheet-up {
+  animation: sheet-up 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Safe-area utilities cho tai thỏ / Dynamic Island / thanh vuốt Home */
+.pt-safe {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
 .pb-safe {
-  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  padding-bottom: max(0.625rem, env(safe-area-inset-bottom));
+}
+
+.top-safe {
+  top: max(0.75rem, env(safe-area-inset-top));
+}
+
+.pb-mobile-nav {
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
 }
 
 /* Custom subtle scrollbar for chat & logs */

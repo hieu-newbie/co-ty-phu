@@ -364,45 +364,48 @@ export function AssetManagerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-3 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm p-0 sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Quản lý tài sản"
     >
       <div
-        className="w-full max-w-2xl rounded-3xl bg-white shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[88dvh] animate-card-reveal"
+        className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl border-t sm:border border-slate-200 overflow-hidden flex flex-col max-h-[90dvh] animate-sheet-up sm:animate-card-reveal"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 bg-gradient-to-r from-emerald-900 to-teal-900 text-white flex items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base sm:text-lg font-extrabold flex items-center gap-2">
-              <Building2 className="w-5 h-5 text-amber-300" />
-              Quản lý Tài sản — {player.name}
-            </h2>
-            <p className="text-xs text-emerald-100/85 mt-0.5">
-              Số dư hiện tại:{' '}
-              <strong
-                className={
-                  player.money < 0 ? 'text-rose-300' : 'text-amber-300'
-                }
-              >
-                {formatMoney(player.money)}
-              </strong>{' '}
-              • Sở hữu {myCount} sổ đỏ
-            </p>
+        <div className="px-5 pt-3 pb-4 sm:py-4 bg-gradient-to-r from-emerald-900 to-teal-900 text-white shrink-0">
+          <div className="sm:hidden w-10 h-1 rounded-full bg-white/35 mx-auto mb-2.5" />
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base sm:text-lg font-extrabold flex items-center gap-2">
+                <Building2 className="w-5 h-5 text-amber-300" />
+                Quản lý Tài sản — {player.name}
+              </h2>
+              <p className="text-xs text-emerald-100/85 mt-0.5">
+                Số dư hiện tại:{' '}
+                <strong
+                  className={
+                    player.money < 0 ? 'text-rose-300' : 'text-amber-300'
+                  }
+                >
+                  {formatMoney(player.money)}
+                </strong>{' '}
+                • Sở hữu {myCount} sổ đỏ
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Đóng quản lý tài sản"
+              className="min-w-[44px] min-h-[44px] rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Đóng quản lý tài sản"
-            className="min-w-[44px] min-h-[44px] rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
         </div>
 
-        <div className="p-4 sm:p-5 overflow-y-auto custom-scrollbar">
+        <div className="p-4 sm:p-5 pb-safe overflow-y-auto overscroll-contain custom-scrollbar flex-1">
           <AssetManagerContent
             player={player}
             game={game}

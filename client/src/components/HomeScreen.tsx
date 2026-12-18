@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { BOARD_TILES, GAME_CONFIG, PLAYER_TOKENS } from '@shared/boardData';
 import type { PlayerTokenId } from '@shared/types';
+import { InstallAppButton, IosInstallBanner } from './InstallAppBanner';
 
 interface HomeScreenProps {
   playerName: string;
@@ -19,6 +20,10 @@ interface HomeScreenProps {
   isConnected: boolean;
   isSubmitting: boolean;
   errorMessage: string | null;
+  canInstallApp: boolean;
+  showIosInstallHint: boolean;
+  onInstallApp: () => void;
+  onDismissIosHint: () => void;
   onPlayerNameChange: (name: string) => void;
   onTokenChange: (tokenId: PlayerTokenId) => void;
   onCreateRoom: () => void;
@@ -33,6 +38,10 @@ export function HomeScreen({
   isConnected,
   isSubmitting,
   errorMessage,
+  canInstallApp,
+  showIosInstallHint,
+  onInstallApp,
+  onDismissIosHint,
   onPlayerNameChange,
   onTokenChange,
   onCreateRoom,
@@ -64,11 +73,11 @@ export function HomeScreen({
   };
 
   return (
-    <div className="min-h-dvh px-4 py-6 sm:px-6 sm:py-10 flex flex-col items-center justify-center">
+    <div className="min-h-dvh pt-safe pb-safe px-4 py-6 sm:px-6 sm:py-10 flex flex-col items-center justify-center overflow-x-hidden">
       <div className="w-full max-w-4xl">
         {/* Top Hero Header */}
-        <header className="text-center mb-6 sm:mb-8">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-900/80 border border-emerald-500/30 text-emerald-100 text-xs sm:text-sm font-medium mb-4 shadow-sm backdrop-blur-sm">
+        <header className="text-center mb-5 sm:mb-8">
+          <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-900/80 border border-emerald-500/30 text-emerald-100 text-xs sm:text-sm font-medium mb-3.5 shadow-sm backdrop-blur-sm">
             {isConnected ? (
               <>
                 <Wifi className="w-3.5 h-3.5 text-emerald-400" />
@@ -95,10 +104,24 @@ export function HomeScreen({
             </span>
           </h1>
           <p className="mt-2.5 text-sm sm:text-base text-emerald-100/80 max-w-xl mx-auto">
-            Chinh phục 40 địa danh dọc miền đất nước cùng bạn bè theo thời gian thực.
-            Tạo phòng với mã PIN 6 ký tự hoặc tham gia ngay!
+            Chinh phục 40 địa danh dọc miền đất nước cùng bạn bè hoặc AI Bot theo thời gian thực.
           </p>
+
+          {canInstallApp && (
+            <div className="mt-3.5 flex justify-center">
+              <InstallAppButton canInstall={canInstallApp} onInstall={onInstallApp} />
+            </div>
+          )}
         </header>
+
+        {showIosInstallHint && (
+          <div className="mb-4">
+            <IosInstallBanner
+              visible={showIosInstallHint}
+              onDismiss={onDismissIosHint}
+            />
+          </div>
+        )}
 
         {/* Main Card */}
         <div className="bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl shadow-black/35 border border-white/20 overflow-hidden">

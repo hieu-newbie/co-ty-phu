@@ -45,14 +45,15 @@ export function VictoryModal({
   return (
     <div
       data-testid="victory-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Tổng kết chiến thắng"
     >
-      <div className="w-full max-w-2xl rounded-3xl bg-white shadow-2xl border-2 border-amber-300 overflow-hidden animate-card-reveal my-auto">
+      <div className="w-full sm:max-w-2xl rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl border-t-2 sm:border-2 border-amber-300 overflow-hidden flex flex-col max-h-[92dvh] animate-sheet-up sm:animate-card-reveal">
         {/* Hero Banner */}
-        <div className="px-6 py-6 bg-gradient-to-br from-emerald-900 via-teal-900 to-emerald-950 text-white text-center relative overflow-hidden">
+        <div className="px-6 pt-3 pb-6 sm:py-6 bg-gradient-to-br from-emerald-900 via-teal-900 to-emerald-950 text-white text-center relative overflow-hidden shrink-0">
+          <div className="sm:hidden w-10 h-1 rounded-full bg-white/35 mx-auto mb-3" />
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-300 text-xs font-extrabold uppercase tracking-wider mb-3">
             <Trophy className="w-4 h-4" />
             VÁN ĐẤU KẾT THÚC • LƯỢT #{game.turnNumber}
@@ -84,7 +85,7 @@ export function VictoryModal({
         </div>
 
         {/* Bảng Tổng kết tài sản */}
-        <div className="p-5 space-y-4">
+        <div className="p-5 pb-safe space-y-4 overflow-y-auto overscroll-contain custom-scrollbar flex-1">
           <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
             Bảng Tổng Kết Tài Sản Toàn Phòng
           </h3>
@@ -164,7 +165,7 @@ export function VictoryModal({
               <button
                 type="button"
                 onClick={onPlayAgain}
-                className="flex-1 py-3 px-5 rounded-2xl font-extrabold text-sm text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow transition inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="flex-1 min-h-[48px] py-3 px-5 rounded-2xl font-extrabold text-sm text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow transition inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
                 Quay lại phòng chờ (Chơi ván mới)
@@ -178,7 +179,7 @@ export function VictoryModal({
             <button
               type="button"
               onClick={onLeaveRoom}
-              className="py-3 px-5 rounded-2xl font-bold text-sm text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition inline-flex items-center justify-center gap-2 cursor-pointer"
+              className="min-h-[48px] py-3 px-5 rounded-2xl font-bold text-sm text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition inline-flex items-center justify-center gap-2 cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
               Rời phòng

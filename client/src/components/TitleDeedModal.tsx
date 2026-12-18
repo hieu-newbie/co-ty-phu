@@ -188,28 +188,29 @@ export function TitleDeedModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm p-0 sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={`Sổ đỏ ${tile.name}`}
     >
       <div
-        className="w-full max-w-md rounded-3xl bg-white shadow-2xl border-2 border-amber-200/80 overflow-hidden animate-card-reveal my-auto"
+        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl border-t-2 sm:border-2 border-amber-200/80 overflow-hidden flex flex-col max-h-[90dvh] animate-sheet-up sm:animate-card-reveal"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header Sổ Đỏ */}
         <div
-          className="px-5 py-4 relative"
+          className="px-5 pt-3 pb-4 sm:py-4 relative shrink-0"
           style={{ backgroundColor: headerBg, color: headerText }}
         >
+          <div className="sm:hidden w-10 h-1 rounded-full bg-white/40 mx-auto mb-2.5" />
           <button
             type="button"
             onClick={onClose}
             aria-label="Đóng sổ đỏ"
-            className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-black/15 hover:bg-black/25 flex items-center justify-center transition cursor-pointer"
+            className="absolute top-3 right-3 min-w-[44px] min-h-[44px] rounded-full bg-black/15 hover:bg-black/25 flex items-center justify-center transition cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
 
           <div className="text-[11px] font-bold uppercase tracking-widest opacity-85">
@@ -243,7 +244,7 @@ export function TitleDeedModal({
         </div>
 
         {/* Body */}
-        <div className="p-5 space-y-3.5 max-h-[75dvh] overflow-y-auto custom-scrollbar">
+        <div className="p-5 pb-safe space-y-3.5 overflow-y-auto overscroll-contain custom-scrollbar flex-1">
           {/* Trạng thái sở hữu */}
           {isBuyableTile(tile) && (
             <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
