@@ -95,40 +95,22 @@ Vì Vite đã cấu hình proxy sẵn `/socket.io` và `/api` sang Backend cổn
 
 ---
 
-## 3. Hướng dẫn Deploy miễn phí lên Cloud (Render + Vercel)
+## 3. Hướng dẫn Deploy 100% Client-only lên Vercel (Không cần Backend!)
 
-Dự án sử dụng **npm workspaces** (`shared/`, `server/`, `client/`), do đó khi deploy trên cả Render và Vercel hãy giữ **Root Directory là thư mục gốc của repo (để trống hoặc `.`)** để quá trình build đọc được thư mục `shared/`.
+Ứng dụng đã được nâng cấp kiến trúc **Client-only PeerJS (WebRTC P2P)**: toàn bộ Game Engine 40 ô, Bot AI và quản lý phòng chạy trực tiếp trên trình duyệt của Chủ phòng (Peer ID `cotyphu-<6-ký-tự-PIN>`), người chơi khác nhập mã PIN để kết nối trực tiếp P2P — **không cần deploy server Node.js trên Render**.
 
-### Bước 1: Deploy Backend lên Render (Miễn phí)
-1. Đưa mã nguồn lên GitHub.
-2. Vào [Render Dashboard](https://dashboard.render.com/) → **New +** → **Web Service** → kết nối repository GitHub.
-3. Cấu hình thông số:
-   - **Root Directory:** *(để trống)*
-   - **Runtime:** `Node`
-   - **Build Command:**
-     ```bash
-     npm install && npm run build -w server
-     ```
-   - **Start Command:**
-     ```bash
-     npm run start -w server
-     ```
-   - **Instance Type:** `Free`
-4. Trong mục **Environment Variables**, thêm:
-   - `CLIENT_URL` = `*` *(tạm thời để `*`, sau khi có domain Vercel ở Bước 2 thì cập nhật lại thành `https://<ten-app>.vercel.app`)*
-   - *(Không cần khai báo `PORT` vì Render tự động gán biến `PORT`)*
-5. Nhấn **Create Web Service** và đợi deploy xong. Lấy URL Backend của bạn (ví dụ: `https://co-ty-phu-server.onrender.com`), kiểm tra hoạt động tại `/api/health`.
-
-### Bước 2: Deploy Frontend lên Vercel (Miễn phí)
-1. Vào [Vercel Dashboard](https://vercel.com/) → **Add New...** → **Project** → Import cùng repository GitHub.
-2. Trong phần **Build and Output Settings**, bật Override và cấu hình:
-   - **Root Directory:** *(để trống — repo root)*
-   - **Install Command:** `npm install`
-   - **Build Command:** `npm run build -w client`
-   - **Output Directory:** `client/dist`
-3. Trong mục **Environment Variables**, thêm:
-   - `VITE_SERVER_URL` = `https://co-ty-phu-server.onrender.com` *(thay bằng URL Render ở Bước 1, không có dấu `/` ở cuối)*
-4. Nhấn **Deploy**.
-5. Sau khi có domain Vercel (ví dụ `https://co-ty-phu-vn.vercel.app`), quay lại Render cập nhật `CLIENT_URL=https://co-ty-phu-vn.vercel.app` để khóa CORS an toàn.
-
-> **Lưu ý gói Free của Render:** Máy chủ Render miễn phí có thể tạm ngủ sau 15 phút không có người truy cập; lần truy cập đầu tiên sau khi ngủ có thể mất ~20–30 giây để đánh thức server.
+### Deploy trực tiếp lên Vercel (Miễn phí)
+1. Đưa mã nguồn lên GitHub (hoặc kết nối repo `co-ty-phu`).
+2. Vào [Vercel Dashboard](https://vercel.com/) → **Add New...** → **Project** → Import repository.
+3. Cấu hình một trong hai cách sau đều chạy mượt:
+   - **Cách 1 (Khuyên dùng — Root Directory để trống):**
+     - **Install Command:** `npm install`
+     - **Build Command:** `npm run build -w client`
+     - **Output Directory:** `client/dist`
+   - **Cách 2 (Chỉ deploy thư mục `client/`):**
+     - **Root Directory:** `client`
+     - **Framework Preset:** `Vite`
+     - **Build Command:** `npm run build`
+     - **Output Directory:** `dist`
+     - *(Đảm bảo tùy chọn mặc định "Include source files outside of the Root Directory in the Build Step" đang bật để Vite đọc được `../shared`.)*
+4. Không cần thêm biến môi trường nào — nhấn **Deploy** và chơi ngay!

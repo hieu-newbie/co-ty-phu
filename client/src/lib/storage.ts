@@ -1,8 +1,11 @@
-import type { PlayerTokenId } from '@shared/types';
+import type { GameRoom, PlayerTokenId } from '@shared/types';
+
+export type SessionRole = 'host' | 'guest';
 
 export interface StoredSession {
   roomCode: string;
   playerId: string;
+  role: SessionRole;
 }
 
 export interface StoredProfile {
@@ -13,9 +16,11 @@ export interface StoredProfile {
 const KEYS = {
   PLAYER_ID: 'ctp_player_id',
   ROOM_CODE: 'ctp_room_code',
+  ROLE: 'ctp_session_role',
   PLAYER_NAME: 'ctp_player_name',
   TOKEN_ID: 'ctp_token_id',
   TAB_SESSION: 'ctp_tab_session',
+  HOST_SNAPSHOT: 'ctp_host_room_snapshot',
 } as const;
 
 const CHANNEL_NAME = 'co-ty-phu-session-sync';
@@ -25,14 +30,15 @@ export function saveProfile(profile: StoredProfile): void {
     localStorage.setItem(KEYS.PLAYER_NAME, profile.playerName);
     localStorage.setItem(KEYS.TOKEN_ID, profile.tokenId);
   } catch {
-    // Ignore storage quota errors
+    // Ignore storage errors
   }
 }
 
 export function loadProfile(): StoredProfile {
   try {
     const playerName = localStorage.getItem(KEYS.PLAYER_NAME) ?? '';
-    const tokenId = (localStorage.getItem(KEYS.TOKEN_ID) as PlayerTokenId | null) ?? 'xe-may';
+    const tokenId =
+      (localStorage.getItem(KEYS.TOKEN_ID) as PlayerTokenId | null) ?? 'xe-may';
     return { playerName, tokenId };
   } catch {
     return { playerName: '', tokenId: 'xe-may' };
@@ -43,6 +49,7 @@ export function saveSession(session: StoredSession): void {
   try {
     localStorage.setItem(KEYS.PLAYER_ID, session.playerId);
     localStorage.setItem(KEYS.ROOM_CODE, session.roomCode);
+    localStorage.setItem(KEYS.ROLE, session.role);
     sessionStorage.setItem(KEYS.TAB_SESSION, JSON.stringify(session));
   } catch {
     // Ignore storage errors
@@ -55,7 +62,11 @@ export function loadTabSession(): StoredSession | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredSession>;
     if (parsed.roomCode && parsed.playerId) {
-      return { roomCode: parsed.roomCode, playerId: parsed.playerId };
+      return {
+        roomCode: parsed.roomCode,
+        playerId: parsed.playerId,
+        role: parsed.role === 'host' ? 'host' : 'guest',
+      };
     }
     return null;
   } catch {
@@ -67,8 +78,13 @@ export function loadLocalSession(): StoredSession | null {
   try {
     const playerId = localStorage.getItem(KEYS.PLAYER_ID);
     const roomCode = localStorage.getItem(KEYS.ROOM_CODE);
+    const roleRaw = localStorage.getItem(KEYS.ROLE);
     if (roomCode && playerId) {
-      return { roomCode, playerId };
+      return {
+        roomCode,
+        playerId,
+        role: roleRaw === 'host' ? 'host' : 'guest',
+      };
     }
     return null;
   } catch {
@@ -76,9 +92,40 @@ export function loadLocalSession(): StoredSession | null {
   }
 }
 
+export function saveHostRoomSnapshot(room: GameRoom): void {
+  try {
+    sessionStorage.setItem(KEYS.HOST_SNAPSHOT, JSON.stringify(room));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadHostRoomSnapshot(expectedCode: string): GameRoom | null {
+  try {
+    const raw = sessionStorage.getItem(KEYS.HOST_SNAPSHOT);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as GameRoom;
+    if (parsed && parsed.code === expectedCode) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearHostRoomSnapshot(): void {
+  try {
+    sessionStorage.removeItem(KEYS.HOST_SNAPSHOT);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function clearSession(onlyIfMatches?: StoredSession): void {
   try {
     sessionStorage.removeItem(KEYS.TAB_SESSION);
+    sessionStorage.removeItem(KEYS.HOST_SNAPSHOT);
     if (onlyIfMatches) {
       const currentPlayerId = localStorage.getItem(KEYS.PLAYER_ID);
       const currentRoomCode = localStorage.getItem(KEYS.ROOM_CODE);
@@ -88,21 +135,18 @@ export function clearSession(onlyIfMatches?: StoredSession): void {
       ) {
         localStorage.removeItem(KEYS.PLAYER_ID);
         localStorage.removeItem(KEYS.ROOM_CODE);
+        localStorage.removeItem(KEYS.ROLE);
       }
     } else {
       localStorage.removeItem(KEYS.PLAYER_ID);
       localStorage.removeItem(KEYS.ROOM_CODE);
+      localStorage.removeItem(KEYS.ROLE);
     }
   } catch {
     // Ignore storage errors
   }
 }
 
-/**
- * Kiểm tra xem một phiên lưu trong localStorage có đang được mở ở tab khác
- * trong cùng trình duyệt hay không (tránh việc mở Tab 2 bị tự động chiếm phiên Tab 1).
- * Khi người dùng F5 cùng tab, tab đó đọc trực tiếp từ sessionStorage nên luôn reconnect chính xác.
- */
 export function isSessionActiveInOtherTab(session: StoredSession): Promise<boolean> {
   if (typeof BroadcastChannel === 'undefined') {
     return Promise.resolve(false);

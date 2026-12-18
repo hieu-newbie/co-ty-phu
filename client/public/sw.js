@@ -43,7 +43,8 @@ function isRealtimeOrApiRequest(url) {
   return (
     url.pathname.startsWith('/socket.io') ||
     url.pathname.startsWith('/api/') ||
-    url.pathname === '/api'
+    url.pathname === '/api' ||
+    url.hostname.includes('peerjs')
   );
 }
 

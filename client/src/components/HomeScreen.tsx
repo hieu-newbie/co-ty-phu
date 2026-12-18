@@ -4,10 +4,9 @@ import {
   Check,
   KeyRound,
   PlusCircle,
+  Radio,
   Sparkles,
   Users,
-  Wifi,
-  WifiOff,
 } from 'lucide-react';
 import { BOARD_TILES, GAME_CONFIG, PLAYER_TOKENS } from '@shared/boardData';
 import type { PlayerTokenId } from '@shared/types';
@@ -17,7 +16,6 @@ interface HomeScreenProps {
   playerName: string;
   tokenId: PlayerTokenId;
   initialRoomCode: string;
-  isConnected: boolean;
   isSubmitting: boolean;
   errorMessage: string | null;
   canInstallApp: boolean;
@@ -35,7 +33,6 @@ export function HomeScreen({
   playerName,
   tokenId,
   initialRoomCode,
-  isConnected,
   isSubmitting,
   errorMessage,
   canInstallApp,
@@ -78,22 +75,13 @@ export function HomeScreen({
         {/* Top Hero Header */}
         <header className="text-center mb-5 sm:mb-8">
           <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-900/80 border border-emerald-500/30 text-emerald-100 text-xs sm:text-sm font-medium mb-3.5 shadow-sm backdrop-blur-sm">
-            {isConnected ? (
-              <>
-                <Wifi className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Máy chủ trực tuyến</span>
-              </>
-            ) : (
-              <>
-                <WifiOff className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
-                <span>Đang kết nối máy chủ...</span>
-              </>
-            )}
+            <Radio className="w-3.5 h-3.5 text-emerald-400" />
+            <span>P2P WebRTC Sẵn Sàng</span>
             <span className="text-emerald-500">•</span>
             <span>{BOARD_TILES.length} ô Việt Nam</span>
             <span className="text-emerald-500">•</span>
             <span>
-              {GAME_CONFIG.MIN_PLAYERS}–{GAME_CONFIG.MAX_PLAYERS} người
+              {GAME_CONFIG.MIN_PLAYERS}–{GAME_CONFIG.MAX_PLAYERS} người / AI Bot
             </span>
           </div>
 
@@ -316,19 +304,19 @@ export function HomeScreen({
                         <span>Phòng chơi riêng tư với mã PIN</span>
                       </div>
                       <ul className="text-xs sm:text-sm text-emerald-900/80 space-y-1.5">
-                        <li>• Tự động tạo mã PIN 6 ký tự dễ chia sẻ</li>
-                        <li>• Hỗ trợ từ 2 đến 6 người chơi trực tuyến</li>
-                        <li>• Tự động kết nối lại nếu tải lại trang (F5)</li>
+                        <li>• Tạo mã PIN 6 ký tự kết nối trực tiếp P2P (WebRTC)</li>
+                        <li>• Chơi cùng 2–6 bạn bè hoặc thêm AI Bot ngay lập tức</li>
+                        <li>• Không cần máy chủ trung gian, chạy mượt trên điện thoại</li>
                       </ul>
                     </div>
 
                     <button
                       type="submit"
-                      disabled={!isConnected || isSubmitting}
+                      disabled={isSubmitting}
                       className="w-full min-h-[48px] py-3.5 px-5 rounded-2xl font-bold text-base text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-emerald-900/20 transition flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <PlusCircle className="w-5 h-5" />
-                      {isSubmitting ? 'Đang tạo phòng...' : 'Tạo phòng ngay'}
+                      {isSubmitting ? 'Đang khởi tạo phòng P2P...' : 'Tạo phòng ngay'}
                     </button>
                   </form>
                 ) : (
@@ -358,11 +346,11 @@ export function HomeScreen({
 
                     <button
                       type="submit"
-                      disabled={!isConnected || isSubmitting || roomCode.length < 6}
+                      disabled={isSubmitting || roomCode.length < 6}
                       className="w-full min-h-[48px] py-3.5 px-5 rounded-2xl font-bold text-base text-slate-950 bg-gradient-to-r from-amber-400 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-amber-900/15 transition flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <Users className="w-5 h-5" />
-                      {isSubmitting ? 'Đang vào phòng...' : 'Tham gia phòng'}
+                      {isSubmitting ? 'Đang kết nối tới chủ phòng...' : 'Tham gia phòng'}
                     </button>
                   </form>
                 )}

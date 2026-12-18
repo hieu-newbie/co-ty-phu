@@ -1,21 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Sparkles, Volume2, VolumeX } from 'lucide-react';
-import type { GameRoom, PlayerTokenId, SimpleActionResponse } from '@shared/types';
+import type {
+  GameRoom,
+  PlayerTokenId,
+  SimpleActionResponse,
+} from '@shared/types';
 import { GameBoard, type GameActions } from './components/GameBoard';
 import { HomeScreen } from './components/HomeScreen';
 import { usePwaInstall } from './components/InstallAppBanner';
 import { LobbyScreen } from './components/LobbyScreen';
-import { socket } from './lib/socket';
+import { p2pClient, type P2PEventName } from './lib/p2pClient';
 import { soundEngine } from './lib/sound';
 import {
   clearSession,
   isSessionActiveInOtherTab,
+  loadHostRoomSnapshot,
   loadLocalSession,
   loadProfile,
   loadTabSession,
   saveProfile,
   saveSession,
   subscribeTabSessionResponder,
+  type SessionRole,
   type StoredSession,
 } from './lib/storage';
 
@@ -36,7 +42,8 @@ export function App() {
   const [tokenId, setTokenId] = useState<PlayerTokenId>(initialProfile.tokenId);
   const [initialRoomCode] = useState(readInitialRoomCodeFromUrl);
 
-  const [isConnected, setIsConnected] = useState(socket.connected);
+  // Kiến trúc Client-only PeerJS: luôn sẵn sàng tạo/vào phòng ngay lập tức
+  const [isConnected, setIsConnected] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(() => soundEngine.isEnabled());
   const pwaInstall = usePwaInstall();
   const [isRestoring, setIsRestoring] = useState(true);
@@ -49,7 +56,6 @@ export function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const activeSessionRef = useRef<StoredSession | null>(null);
-  const isReconnectingRef = useRef(false);
 
   const showToast = useCallback((message: string) => {
     setToastMessage(message);
@@ -66,58 +72,69 @@ export function App() {
     return () => clearTimeout(timer);
   }, [toastMessage]);
 
-  const setActiveRoomSession = useCallback((nextRoom: GameRoom, nextPlayerId: string) => {
-    const session: StoredSession = { roomCode: nextRoom.code, playerId: nextPlayerId };
-    activeSessionRef.current = session;
-    saveSession(session);
-    setRoom(nextRoom);
-    setPlayerId(nextPlayerId);
-    setErrorMessage(null);
-  }, []);
-
-  const attemptReconnect = useCallback(
-    (session: StoredSession, silentOnFailure = false): Promise<boolean> => {
-      if (isReconnectingRef.current) {
-        return Promise.resolve(false);
-      }
-      isReconnectingRef.current = true;
-
-      return new Promise((resolve) => {
-        const timeout = setTimeout(() => {
-          isReconnectingRef.current = false;
-          resolve(false);
-        }, 6000);
-
-        socket.emit('room:reconnect', session, (response) => {
-          clearTimeout(timeout);
-          isReconnectingRef.current = false;
-
-          if (response.ok) {
-            setActiveRoomSession(response.room, response.playerId);
-            if (response.notice) {
-              showToast(response.notice);
-            }
-            resolve(true);
-          } else {
-            clearSession(session);
-            activeSessionRef.current = null;
-            setRoom(null);
-            setPlayerId(null);
-            if (!silentOnFailure) {
-              setErrorMessage(response.message);
-            }
-            resolve(false);
-          }
-        });
-      });
+  const setActiveRoomSession = useCallback(
+    (nextRoom: GameRoom, nextPlayerId: string, role: SessionRole) => {
+      const session: StoredSession = {
+        roomCode: nextRoom.code,
+        playerId: nextPlayerId,
+        role,
+      };
+      activeSessionRef.current = session;
+      saveSession(session);
+      setRoom(nextRoom);
+      setPlayerId(nextPlayerId);
+      setIsConnected(true);
+      setErrorMessage(null);
     },
-    [setActiveRoomSession, showToast]
+    []
   );
 
+  // Đăng ký lắng nghe sự kiện từ tầng P2P (cả Host lẫn Guest)
+  useEffect(() => {
+    p2pClient.setListeners({
+      onConnectionChange: (connected) => {
+        setIsConnected(connected);
+      },
+      onRoomUpdated: (updatedRoom) => {
+        setRoom(updatedRoom);
+      },
+      onChatMessage: (message) => {
+        setRoom((prev) => {
+          if (!prev || prev.code !== message.roomCode) return prev;
+          if (prev.chatMessages.some((m) => m.id === message.id)) return prev;
+          return {
+            ...prev,
+            chatMessages: [...prev.chatMessages, message],
+          };
+        });
+      },
+      onGameStarted: (startedRoom) => {
+        setRoom(startedRoom);
+        setIsStarting(false);
+        showToast('Ván đấu đã bắt đầu! Chúc bạn trở thành tỷ phú!');
+      },
+      onRoomClosed: (reason) => {
+        const current = activeSessionRef.current;
+        if (current) clearSession(current);
+        activeSessionRef.current = null;
+        setRoom(null);
+        setPlayerId(null);
+        setIsConnected(true);
+        setErrorMessage(reason);
+      },
+    });
+
+    return () => {
+      p2pClient.setListeners(null);
+    };
+  }, [showToast]);
+
+  // Trả lời các tab khác cùng trình duyệt để mở Tab 2 không chiếm phiên Tab 1
   useEffect(() => {
     return subscribeTabSessionResponder(() => activeSessionRef.current);
   }, []);
 
+  // Tự động khôi phục phiên khi F5
   useEffect(() => {
     let cancelled = false;
 
@@ -135,37 +152,48 @@ export function App() {
         }
       }
 
-      if (cancelled) return;
-
-      if (!candidate) {
-        setIsRestoring(false);
+      if (cancelled || !candidate) {
+        if (!cancelled) setIsRestoring(false);
         return;
       }
 
-      const runReconnect = async () => {
-        await attemptReconnect(candidate, true);
-        if (!cancelled) {
-          setIsRestoring(false);
-        }
-      };
-
-      if (socket.connected) {
-        void runReconnect();
-      } else {
-        const onConnectOnce = () => {
-          socket.off('connect', onConnectOnce);
+      if (candidate.role === 'host') {
+        const snapshot = loadHostRoomSnapshot(candidate.roomCode);
+        if (snapshot) {
+          const res = await p2pClient.restoreHostRoom(
+            snapshot,
+            candidate.playerId
+          );
           if (!cancelled) {
-            void runReconnect();
-          }
-        };
-        socket.on('connect', onConnectOnce);
-
-        setTimeout(() => {
-          if (!cancelled) {
-            socket.off('connect', onConnectOnce);
+            if (res.ok) {
+              setActiveRoomSession(res.room, res.playerId, 'host');
+              if (res.notice) showToast(res.notice);
+            } else {
+              clearSession(candidate);
+            }
             setIsRestoring(false);
           }
-        }, 5000);
+          return;
+        }
+        // Không còn snapshot host (tab đã đóng hẳn) -> dọn phiên cũ gọn gàng
+        clearSession(candidate);
+        if (!cancelled) setIsRestoring(false);
+        return;
+      }
+
+      // Guest F5 -> kết nối lại tới Host Peer cotyphu-<PIN>
+      const res = await p2pClient.reconnectGuest({
+        roomCode: candidate.roomCode,
+        playerId: candidate.playerId,
+      });
+      if (!cancelled) {
+        if (res.ok) {
+          setActiveRoomSession(res.room, res.playerId, 'guest');
+          if (res.notice) showToast(res.notice);
+        } else {
+          clearSession(candidate);
+        }
+        setIsRestoring(false);
       }
     }
 
@@ -174,55 +202,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [attemptReconnect, initialRoomCode]);
-
-  useEffect(() => {
-    const handleConnect = () => {
-      setIsConnected(true);
-      if (activeSessionRef.current) {
-        void attemptReconnect(activeSessionRef.current, false);
-      }
-    };
-
-    const handleDisconnect = () => {
-      setIsConnected(false);
-    };
-
-    const handleRoomUpdated = (updatedRoom: GameRoom) => {
-      setRoom(updatedRoom);
-    };
-
-    const handleChatMessage = (message: GameRoom['chatMessages'][number]) => {
-      setRoom((prev) => {
-        if (!prev || prev.code !== message.roomCode) return prev;
-        if (prev.chatMessages.some((m) => m.id === message.id)) return prev;
-        return {
-          ...prev,
-          chatMessages: [...prev.chatMessages, message],
-        };
-      });
-    };
-
-    const handleGameStarted = (startedRoom: GameRoom) => {
-      setRoom(startedRoom);
-      setIsStarting(false);
-      showToast('Ván đấu đã bắt đầu! Chúc bạn trở thành tỷ phú!');
-    };
-
-    socket.on('connect', handleConnect);
-    socket.on('disconnect', handleDisconnect);
-    socket.on('room:updated', handleRoomUpdated);
-    socket.on('room:chatMessage', handleChatMessage);
-    socket.on('game:started', handleGameStarted);
-
-    return () => {
-      socket.off('connect', handleConnect);
-      socket.off('disconnect', handleDisconnect);
-      socket.off('room:updated', handleRoomUpdated);
-      socket.off('room:chatMessage', handleChatMessage);
-      socket.off('game:started', handleGameStarted);
-    };
-  }, [attemptReconnect, showToast]);
+  }, [initialRoomCode, setActiveRoomSession, showToast]);
 
   const handlePlayerNameChange = (name: string) => {
     setPlayerName(name);
@@ -234,7 +214,7 @@ export function App() {
     saveProfile({ playerName, tokenId: nextTokenId });
   };
 
-  const handleCreateRoom = () => {
+  const handleCreateRoom = async () => {
     const trimmed = playerName.trim();
     if (trimmed.length < 2) {
       setErrorMessage('Vui lòng nhập tên hiển thị từ 2 đến 20 ký tự.');
@@ -244,22 +224,21 @@ export function App() {
     setErrorMessage(null);
     saveProfile({ playerName: trimmed, tokenId });
 
-    socket.emit(
-      'room:create',
-      { playerName: trimmed, tokenId },
-      (response) => {
-        setIsSubmitting(false);
-        if (response.ok) {
-          setActiveRoomSession(response.room, response.playerId);
-          showToast(`Đã tạo phòng ${response.room.code}!`);
-        } else {
-          setErrorMessage(response.message);
-        }
-      }
-    );
+    const response = await p2pClient.createRoom({
+      playerName: trimmed,
+      tokenId,
+    });
+    setIsSubmitting(false);
+
+    if (response.ok) {
+      setActiveRoomSession(response.room, response.playerId, 'host');
+      showToast(response.notice ?? `Đã tạo phòng ${response.room.code}!`);
+    } else {
+      setErrorMessage(response.message);
+    }
   };
 
-  const handleJoinRoom = (rawRoomCode: string) => {
+  const handleJoinRoom = async (rawRoomCode: string) => {
     const trimmedName = playerName.trim();
     if (trimmedName.length < 2) {
       setErrorMessage('Vui lòng nhập tên hiển thị từ 2 đến 20 ký tự.');
@@ -276,38 +255,48 @@ export function App() {
     setErrorMessage(null);
     saveProfile({ playerName: trimmedName, tokenId });
 
-    socket.emit(
-      'room:join',
-      { roomCode: normalizedCode, playerName: trimmedName, tokenId },
-      (response) => {
-        setIsSubmitting(false);
-        if (response.ok) {
-          const joinedMe = response.room.players.find(
-            (p) => p.id === response.playerId
-          );
-          if (joinedMe) {
-            setTokenId(joinedMe.tokenId);
-            saveProfile({ playerName: trimmedName, tokenId: joinedMe.tokenId });
-          }
-          setActiveRoomSession(response.room, response.playerId);
-          if (response.notice) {
-            showToast(response.notice);
-          } else {
-            showToast(`Đã vào phòng ${response.room.code}!`);
-          }
-        } else {
-          setErrorMessage(response.message);
-        }
+    const response = await p2pClient.joinRoom({
+      roomCode: normalizedCode,
+      playerName: trimmedName,
+      tokenId,
+    });
+    setIsSubmitting(false);
+
+    if (response.ok) {
+      const joinedMe = response.room.players.find(
+        (p) => p.id === response.playerId
+      );
+      if (joinedMe) {
+        setTokenId(joinedMe.tokenId);
+        saveProfile({ playerName: trimmedName, tokenId: joinedMe.tokenId });
       }
-    );
+      setActiveRoomSession(response.room, response.playerId, 'guest');
+      showToast(response.notice ?? `Đã vào phòng ${response.room.code}!`);
+    } else {
+      setErrorMessage(response.message);
+    }
   };
+
+  const handleActionResponse = useCallback(
+    (response?: SimpleActionResponse) => {
+      if (response && !response.ok && response.message) {
+        setErrorMessage(response.message);
+      } else {
+        setErrorMessage(null);
+      }
+    },
+    []
+  );
 
   const handleSelectTokenInLobby = (nextTokenId: PlayerTokenId) => {
     if (!room || !playerId) return;
-    socket.emit(
-      'room:selectToken',
-      { roomCode: room.code, playerId, tokenId: nextTokenId },
-      (response) => {
+    void p2pClient
+      .emitAction('room:selectToken', {
+        roomCode: room.code,
+        playerId,
+        tokenId: nextTokenId,
+      })
+      .then((response) => {
         if (response.ok) {
           setTokenId(nextTokenId);
           saveProfile({ playerName, tokenId: nextTokenId });
@@ -315,99 +304,72 @@ export function App() {
         } else if (response.message) {
           setErrorMessage(response.message);
         }
-      }
-    );
+      });
   };
 
   const handleSendChat = (text: string) => {
     if (!room || !playerId) return;
-    socket.emit('room:chat', { roomCode: room.code, playerId, text }, (response) => {
-      if (!response.ok && response.message) {
-        setErrorMessage(response.message);
-      }
-    });
+    void p2pClient
+      .emitAction('room:chat', { roomCode: room.code, playerId, text })
+      .then(handleActionResponse);
   };
 
   const handleStartGame = () => {
     if (!room || !playerId) return;
     setIsStarting(true);
     setErrorMessage(null);
-    socket.emit('room:start', { roomCode: room.code, playerId }, (response) => {
-      setIsStarting(false);
-      if (!response.ok && response.message) {
-        setErrorMessage(response.message);
-      }
-    });
+    void p2pClient
+      .emitAction('room:start', { roomCode: room.code, playerId })
+      .then((response) => {
+        setIsStarting(false);
+        handleActionResponse(response);
+      });
   };
 
   const handleAddBot = () => {
     if (!room || !playerId) return;
     setErrorMessage(null);
-    socket.emit('room:addBot', { roomCode: room.code, playerId }, (response) => {
-      if (!response.ok && response.message) {
-        setErrorMessage(response.message);
-      }
-    });
+    void p2pClient
+      .emitAction('room:addBot', { roomCode: room.code, playerId })
+      .then(handleActionResponse);
   };
 
   const handleRemoveBot = (botId: string) => {
     if (!room || !playerId) return;
     setErrorMessage(null);
-    socket.emit(
-      'room:removeBot',
-      { roomCode: room.code, playerId, botId },
-      (response) => {
-        if (!response.ok && response.message) {
-          setErrorMessage(response.message);
-        }
-      }
-    );
+    void p2pClient
+      .emitAction('room:removeBot', { roomCode: room.code, playerId, botId })
+      .then(handleActionResponse);
   };
 
   const handleLeaveRoom = () => {
     const current = activeSessionRef.current;
     if (current) {
-      socket.emit('room:leave', current);
+      void p2pClient.emitAction('room:leave', {
+        roomCode: current.roomCode,
+        playerId: current.playerId,
+      });
       clearSession(current);
       activeSessionRef.current = null;
     } else {
+      p2pClient.teardown(false);
       clearSession();
     }
     setRoom(null);
     setPlayerId(null);
+    setIsConnected(true);
     setErrorMessage(null);
     if (window.location.search.includes('room=')) {
       window.history.replaceState({}, '', window.location.pathname);
     }
   };
 
-  // Các hành động Game Engine (Đợt 2)
-  const handleGameCallback = useCallback((response?: SimpleActionResponse) => {
-    if (response && !response.ok && response.message) {
-      setErrorMessage(response.message);
-    } else {
-      setErrorMessage(null);
-    }
-  }, []);
-
   const gameActions: GameActions = useMemo(() => {
-    const emitSimple = (
-      event:
-        | 'game:rollDice'
-        | 'game:payJailBail'
-        | 'game:useJailCard'
-        | 'game:buyProperty'
-        | 'game:skipProperty'
-        | 'game:resolveCard'
-        | 'game:endTurn'
-        | 'game:auctionPass'
-        | 'game:cancelTrade'
-        | 'game:settleDebt'
-        | 'game:declareBankruptcy'
-        | 'room:playAgain'
-    ) => {
+    const emitSimple = (event: P2PEventName) => {
       if (!room || !playerId) return;
-      socket.emit(event, { roomCode: room.code, playerId }, handleGameCallback);
+      void p2pClient
+        .emitAction(event, { roomCode: room.code, playerId })
+        .then(handleActionResponse);
     };
 
     const emitProperty = (
@@ -419,11 +381,9 @@ export function App() {
       tileId: number
     ) => {
       if (!room || !playerId) return;
-      socket.emit(
-        event,
-        { roomCode: room.code, playerId, tileId },
-        handleGameCallback
-      );
+      void p2pClient
+        .emitAction(event, { roomCode: room.code, playerId, tileId })
+        .then(handleActionResponse);
     };
 
     return {
@@ -440,35 +400,42 @@ export function App() {
       onUnmortgage: (tileId) => emitProperty('game:unmortgageProperty', tileId),
       onAuctionBid: (amount) => {
         if (!room || !playerId) return;
-        socket.emit(
-          'game:auctionBid',
-          { roomCode: room.code, playerId, amount },
-          handleGameCallback
-        );
+        void p2pClient
+          .emitAction('game:auctionBid', {
+            roomCode: room.code,
+            playerId,
+            amount,
+          })
+          .then(handleActionResponse);
       },
       onAuctionPass: () => emitSimple('game:auctionPass'),
       onProposeTrade: (draft) => {
         if (!room || !playerId) return;
-        socket.emit(
-          'game:proposeTrade',
-          { roomCode: room.code, playerId, ...draft },
-          handleGameCallback
-        );
+        void p2pClient
+          .emitAction('game:proposeTrade', {
+            roomCode: room.code,
+            playerId,
+            ...draft,
+          })
+          .then(handleActionResponse);
       },
       onRespondTrade: (tradeId, accept) => {
         if (!room || !playerId) return;
-        socket.emit(
-          'game:respondTrade',
-          { roomCode: room.code, playerId, tradeId, accept },
-          handleGameCallback
-        );
+        void p2pClient
+          .emitAction('game:respondTrade', {
+            roomCode: room.code,
+            playerId,
+            tradeId,
+            accept,
+          })
+          .then(handleActionResponse);
       },
       onCancelTrade: () => emitSimple('game:cancelTrade'),
       onSettleDebt: () => emitSimple('game:settleDebt'),
       onDeclareBankruptcy: () => emitSimple('game:declareBankruptcy'),
       onPlayAgain: () => emitSimple('room:playAgain'),
     };
-  }, [room, playerId, handleGameCallback]);
+  }, [room, playerId, handleActionResponse]);
 
   if (isRestoring) {
     return (
@@ -480,7 +447,7 @@ export function App() {
               Đang kiểm tra phiên chơi...
             </div>
             <div className="text-xs text-slate-500">
-              Tự động khôi phục kết nối vào phòng nếu có
+              Tự động khôi phục kết nối P2P vào phòng nếu có
             </div>
           </div>
         </div>
@@ -490,7 +457,6 @@ export function App() {
 
   return (
     <>
-      {/* Nút Bật/Tắt âm thanh góc trên phải ở Màn hình chính & Phòng chờ */}
       {(!room || room.status === 'waiting' || !room.gameState) && (
         <button
           type="button"
@@ -525,7 +491,6 @@ export function App() {
           playerName={playerName}
           tokenId={tokenId}
           initialRoomCode={initialRoomCode}
-          isConnected={isConnected}
           isSubmitting={isSubmitting}
           errorMessage={errorMessage}
           canInstallApp={pwaInstall.canInstallNative}
@@ -534,8 +499,12 @@ export function App() {
           onDismissIosHint={pwaInstall.dismissIos}
           onPlayerNameChange={handlePlayerNameChange}
           onTokenChange={handleTokenChange}
-          onCreateRoom={handleCreateRoom}
-          onJoinRoom={handleJoinRoom}
+          onCreateRoom={() => {
+            void handleCreateRoom();
+          }}
+          onJoinRoom={(code) => {
+            void handleJoinRoom(code);
+          }}
           onClearError={() => setErrorMessage(null)}
         />
       ) : room.status === 'waiting' || !room.gameState ? (
