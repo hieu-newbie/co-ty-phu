@@ -28,14 +28,21 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install dependencies
+      - name: Install root workspace dependencies
         run: npm install
 
-      - name: Build client for GitHub Pages
-        run: npm run build -w client
+      - name: Install client dependencies & build
+        working-directory: ./client
+        run: |
+          npm install
+          npm run build
 
-      - name: Copy SPA fallback 404.html
-        run: cp client/dist/index.html client/dist/404.html
+      - name: Prepare GitHub Pages output (404.html & .nojekyll)
+        run: |
+          cp ./client/dist/index.html ./client/dist/404.html
+          touch ./client/dist/.nojekyll
+          test -f ./client/dist/index.html
+          ls -la ./client/dist
 
       - name: Setup GitHub Pages
         uses: actions/configure-pages@v5
@@ -43,7 +50,7 @@ jobs:
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: client/dist
+          path: './client/dist'
 
   deploy:
     environment:
