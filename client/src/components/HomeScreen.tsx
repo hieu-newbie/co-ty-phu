@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import {
   AlertCircle,
+  BookOpen,
   Check,
   KeyRound,
   PlusCircle,
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react';
 import { BOARD_TILES, GAME_CONFIG, PLAYER_TOKENS } from '@shared/boardData';
 import type { PlayerTokenId } from '@shared/types';
+import { APP_VERSION } from '../lib/appVersion';
 import { InstallAppButton, IosInstallBanner } from './InstallAppBanner';
 import { TokenVectorIcon } from './TokenVectorIcon';
 
@@ -28,6 +30,7 @@ interface HomeScreenProps {
   onCreateRoom: () => void;
   onJoinRoom: (roomCode: string) => void;
   onClearError: () => void;
+  onOpenRules: () => void;
 }
 
 export function HomeScreen({
@@ -45,6 +48,7 @@ export function HomeScreen({
   onCreateRoom,
   onJoinRoom,
   onClearError,
+  onOpenRules,
 }: HomeScreenProps) {
   const [activeTab, setActiveTab] = useState<'create' | 'join'>(
     initialRoomCode ? 'join' : 'create'
@@ -96,11 +100,24 @@ export function HomeScreen({
             Chinh phục 40 địa danh dọc miền đất nước cùng bạn bè hoặc AI Bot theo thời gian thực.
           </p>
 
-          {canInstallApp && (
-            <div className="mt-3.5 flex justify-center">
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              data-testid="open-rules-btn"
+              onClick={onOpenRules}
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-900/80 hover:bg-slate-800 text-indigo-200 border border-indigo-400/35 shadow-lg backdrop-blur-md transition cursor-pointer"
+            >
+              <BookOpen className="w-4 h-4 text-indigo-400 shrink-0" />
+              <span>Luật chơi & Phiên bản</span>
+              <span className="font-mono-pin text-[10px] px-1.5 py-0.5 rounded-md bg-indigo-500/25 text-indigo-200">
+                {APP_VERSION}
+              </span>
+            </button>
+
+            {canInstallApp && (
               <InstallAppButton canInstall={canInstallApp} onInstall={onInstallApp} />
-            </div>
-          )}
+            )}
+          </div>
         </header>
 
         {showIosInstallHint && (

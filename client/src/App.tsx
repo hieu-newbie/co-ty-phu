@@ -9,6 +9,7 @@ import { GameBoard, type GameActions } from './components/GameBoard';
 import { HomeScreen } from './components/HomeScreen';
 import { usePwaInstall } from './components/InstallAppBanner';
 import { LobbyScreen } from './components/LobbyScreen';
+import { RulesAndVersionModal } from './components/RulesAndVersionModal';
 import { p2pClient, type P2PEventName } from './lib/p2pClient';
 import { soundEngine } from './lib/sound';
 import {
@@ -54,6 +55,10 @@ export function App() {
   const [playerId, setPlayerId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [showRulesModal, setShowRulesModal] = useState(false);
+
+  const openRulesModal = useCallback(() => setShowRulesModal(true), []);
+  const closeRulesModal = useCallback(() => setShowRulesModal(false), []);
 
   const activeSessionRef = useRef<StoredSession | null>(null);
 
@@ -511,6 +516,7 @@ export function App() {
             void handleJoinRoom(code);
           }}
           onClearError={() => setErrorMessage(null)}
+          onOpenRules={openRulesModal}
         />
       ) : room.status === 'waiting' || !room.gameState ? (
         <LobbyScreen
@@ -529,6 +535,7 @@ export function App() {
           onSendChat={handleSendChat}
           onStartGame={handleStartGame}
           onLeaveRoom={handleLeaveRoom}
+          onOpenRules={openRulesModal}
         />
       ) : (
         <GameBoard
@@ -541,8 +548,14 @@ export function App() {
           onToggleSound={handleToggleSound}
           onSendChat={handleSendChat}
           onLeaveRoom={handleLeaveRoom}
+          onOpenRules={openRulesModal}
         />
       )}
+
+      <RulesAndVersionModal
+        isOpen={showRulesModal}
+        onClose={closeRulesModal}
+      />
     </>
   );
 }

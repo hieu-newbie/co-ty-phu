@@ -326,6 +326,8 @@ export interface GameRoom {
   maxPlayers: number;
   minPlayers: number;
   createdAt: number;
+  /** Bộ đếm phiên bản trạng thái tăng đơn điệu từ Chủ phòng để chống lệch / gói tin cũ */
+  stateVersion: number;
   players: Player[];
   chatMessages: ChatMessage[];
   gameState: GameState | null;

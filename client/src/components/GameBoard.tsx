@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
+  BookOpen,
   Bot,
   Building2,
   Bus,
@@ -102,6 +103,7 @@ interface GameBoardProps {
   onToggleSound: () => void;
   onSendChat: (text: string) => void;
   onLeaveRoom: () => void;
+  onOpenRules: () => void;
 }
 
 type MobileNavTab = 'board' | 'assets' | 'trade' | 'social';
@@ -153,6 +155,7 @@ export function GameBoard({
   onToggleSound,
   onSendChat,
   onLeaveRoom,
+  onOpenRules,
 }: GameBoardProps) {
   const game = room.gameState!;
   const [selectedTileId, setSelectedTileId] = useState<number | null>(null);
@@ -1360,6 +1363,18 @@ export function GameBoard({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              data-testid="open-rules-btn"
+              onClick={onOpenRules}
+              aria-label="Luật chơi và Phiên bản"
+              title="Luật chơi 40 ô, Bảng giá & Thông tin phiên bản"
+              className="min-w-[44px] min-h-[44px] lg:min-w-[36px] lg:min-h-[34px] px-2.5 rounded-xl border border-indigo-400/35 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-200 inline-flex items-center justify-center gap-1.5 text-xs font-bold transition cursor-pointer"
+            >
+              <BookOpen className="w-4 h-4 shrink-0" />
+              <span className="hidden xl:inline">Luật chơi</span>
+            </button>
+
             <button
               type="button"
               data-testid="sound-toggle-btn"

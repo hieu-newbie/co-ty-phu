@@ -1,4 +1,5 @@
 import type { GameRoom, PlayerTokenId } from '@shared/types';
+import { randomUUID } from '../engine/random';
 
 export type SessionRole = 'host' | 'guest';
 
@@ -94,7 +95,9 @@ export function loadLocalSession(): StoredSession | null {
 
 export function saveHostRoomSnapshot(room: GameRoom): void {
   try {
-    sessionStorage.setItem(KEYS.HOST_SNAPSHOT, JSON.stringify(room));
+    const serialized = JSON.stringify(room);
+    sessionStorage.setItem(KEYS.HOST_SNAPSHOT, serialized);
+    localStorage.setItem(KEYS.HOST_SNAPSHOT, serialized);
   } catch {
     // Ignore storage errors
   }
@@ -102,10 +105,16 @@ export function saveHostRoomSnapshot(room: GameRoom): void {
 
 export function loadHostRoomSnapshot(expectedCode: string): GameRoom | null {
   try {
-    const raw = sessionStorage.getItem(KEYS.HOST_SNAPSHOT);
+    const raw =
+      sessionStorage.getItem(KEYS.HOST_SNAPSHOT) ??
+      localStorage.getItem(KEYS.HOST_SNAPSHOT);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as GameRoom;
-    if (parsed && parsed.code === expectedCode) {
+    if (
+      parsed &&
+      parsed.code === expectedCode &&
+      Array.isArray(parsed.players)
+    ) {
       return parsed;
     }
     return null;
@@ -117,6 +126,7 @@ export function loadHostRoomSnapshot(expectedCode: string): GameRoom | null {
 export function clearHostRoomSnapshot(): void {
   try {
     sessionStorage.removeItem(KEYS.HOST_SNAPSHOT);
+    localStorage.removeItem(KEYS.HOST_SNAPSHOT);
   } catch {
     // Ignore storage errors
   }
@@ -136,11 +146,13 @@ export function clearSession(onlyIfMatches?: StoredSession): void {
         localStorage.removeItem(KEYS.PLAYER_ID);
         localStorage.removeItem(KEYS.ROOM_CODE);
         localStorage.removeItem(KEYS.ROLE);
+        localStorage.removeItem(KEYS.HOST_SNAPSHOT);
       }
     } else {
       localStorage.removeItem(KEYS.PLAYER_ID);
       localStorage.removeItem(KEYS.ROOM_CODE);
       localStorage.removeItem(KEYS.ROLE);
+      localStorage.removeItem(KEYS.HOST_SNAPSHOT);
     }
   } catch {
     // Ignore storage errors
@@ -153,7 +165,7 @@ export function isSessionActiveInOtherTab(session: StoredSession): Promise<boole
   }
 
   return new Promise((resolve) => {
-    const probeId = Math.random().toString(36).slice(2);
+    const probeId = randomUUID();
     const channel = new BroadcastChannel(CHANNEL_NAME);
     let settled = false;
 

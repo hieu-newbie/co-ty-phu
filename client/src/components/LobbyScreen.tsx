@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   AlertCircle,
+  BookOpen,
   Bot,
   Check,
   Copy,
@@ -36,6 +37,7 @@ interface LobbyScreenProps {
   onSendChat: (text: string) => void;
   onStartGame: () => void;
   onLeaveRoom: () => void;
+  onOpenRules: () => void;
 }
 
 async function copyText(text: string): Promise<boolean> {
@@ -79,6 +81,7 @@ export function LobbyScreen({
   onSendChat,
   onStartGame,
   onLeaveRoom,
+  onOpenRules,
 }: LobbyScreenProps) {
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -164,6 +167,16 @@ export function LobbyScreen({
 
             {/* Action Buttons */}
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="open-rules-btn"
+                onClick={onOpenRules}
+                className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-sm font-bold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 border border-indigo-400/35 transition cursor-pointer"
+              >
+                <BookOpen className="w-4 h-4 shrink-0" />
+                <span>Luật chơi & Phiên bản</span>
+              </button>
+
               <InstallAppButton
                 canInstall={canInstallApp}
                 onInstall={onInstallApp}

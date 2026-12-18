@@ -61,6 +61,30 @@ export class HostRoomManager {
     return this.rooms.get(normalizeRoomCode(roomCode));
   }
 
+  /** Tăng đơn điệu stateVersion mỗi khi Chủ phòng cập nhật và phát state */
+  public bumpStateVersion(room: GameRoom): number {
+    room.stateVersion = (room.stateVersion ?? 0) + 1;
+    return room.stateVersion;
+  }
+
+  /**
+   * Xác thực Host-authoritative: kiểm tra kết nối PeerJS gọi tới có đúng
+   * là người chơi `claimedPlayerId` trong phòng `roomCode` hay không (chống giả mạo ID).
+   */
+  public verifyCallerIdentity(
+    callerPeerId: string,
+    roomCode: string,
+    claimedPlayerId: string
+  ): boolean {
+    if (!callerPeerId || !claimedPlayerId) return false;
+    const normalized = normalizeRoomCode(roomCode);
+    const binding = this.peerBindings.get(callerPeerId);
+    if (!binding) return false;
+    return (
+      binding.roomCode === normalized && binding.playerId === claimedPlayerId
+    );
+  }
+
   public clearAll(): void {
     for (const code of this.rooms.keys()) {
       this.gameEngine.cancelRoomTimer(code);
@@ -73,6 +97,10 @@ export class HostRoomManager {
   /** Khôi phục phòng của Chủ phòng sau khi F5 */
   public restoreHostRoom(room: GameRoom, hostPeerKey: string): GameRoom {
     const cloned: GameRoom = JSON.parse(JSON.stringify(room)) as GameRoom;
+    cloned.stateVersion =
+      typeof cloned.stateVersion === 'number' && cloned.stateVersion >= 1
+        ? cloned.stateVersion
+        : 1;
     for (const p of cloned.players) {
       if (p.isHost) {
         p.isConnected = true;
@@ -189,6 +217,7 @@ export class HostRoomManager {
       maxPlayers: GAME_CONFIG.MAX_PLAYERS,
       minPlayers: GAME_CONFIG.MIN_PLAYERS,
       createdAt: now,
+      stateVersion: 1,
       players: [hostPlayer],
       chatMessages: [],
       gameState: null,

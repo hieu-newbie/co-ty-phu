@@ -201,6 +201,7 @@ export class RoomManager {
       maxPlayers: GAME_CONFIG.MAX_PLAYERS,
       minPlayers: GAME_CONFIG.MIN_PLAYERS,
       createdAt: now,
+      stateVersion: 1,
       players: [hostPlayer],
       chatMessages: [],
       gameState: null,

@@ -26,7 +26,12 @@ import type {
   SimpleActionResponse,
   TurnPhase,
 } from '@shared/types';
-import { randomInt, randomUUID, shuffleArray } from './random';
+import {
+  randomUUID,
+  rollFairDice,
+  shuffleArray,
+  type DiceRollerFn,
+} from './random';
 
 const MAX_GAME_LOGS = 100;
 const MOVE_ANIMATION_MS = 720;
@@ -39,6 +44,11 @@ const CHEST_MAP = new Map<string, GameCard>(
 
 export class GameEngine {
   private readonly phaseTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly diceRoller: DiceRollerFn;
+
+  constructor(diceRoller: DiceRollerFn = rollFairDice) {
+    this.diceRoller = diceRoller;
+  }
 
   public cancelRoomTimer(roomCode: string): void {
     const timer = this.phaseTimers.get(roomCode);
@@ -411,8 +421,7 @@ export class GameEngine {
     if (!check.ok) return { response: check.response };
 
     const { room: validRoom, game, player } = check;
-    const die1 = randomInt(1, 7);
-    const die2 = randomInt(1, 7);
+    const [die1, die2] = this.diceRoller();
     const total = die1 + die2;
     const isDouble = die1 === die2;
 
@@ -2508,8 +2517,7 @@ export class GameEngine {
     ).length;
 
     if (game.specialRentMultiplier && game.specialRentMultiplier >= 10) {
-      const d1 = randomInt(1, 7);
-      const d2 = randomInt(1, 7);
+      const [d1, d2] = this.diceRoller();
       const rollTotal = d1 + d2;
       game.lastDice = {
         die1: d1,

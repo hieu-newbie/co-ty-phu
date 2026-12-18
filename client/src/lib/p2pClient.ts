@@ -119,6 +119,7 @@ export class P2PGameClient {
   private listeners: P2PListeners | null = null;
   private currentRoomCode: string | null = null;
   private currentPlayerId: string | null = null;
+  private lastAppliedStateVersion = 0;
   private intentionalClose = false;
   private guestReconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -211,6 +212,7 @@ export class P2PGameClient {
     this.mode = 'idle';
     this.currentRoomCode = null;
     this.currentPlayerId = null;
+    this.lastAppliedStateVersion = 0;
     this.listeners?.onConnectionChange(true);
   }
 
@@ -322,6 +324,7 @@ export class P2PGameClient {
   }
 
   private broadcastRoomFromHost = (room: GameRoom): void => {
+    this.roomManager.bumpStateVersion(room);
     const snapshot = cloneRoom(room);
     saveHostRoomSnapshot(snapshot);
 
@@ -355,6 +358,7 @@ export class P2PGameClient {
   }
 
   private broadcastGameStartedFromHost(room: GameRoom): void {
+    this.roomManager.bumpStateVersion(room);
     const snapshot = cloneRoom(room);
     saveHostRoomSnapshot(snapshot);
     const packet: P2PHostPacket = { kind: 'game:started', room: snapshot };
@@ -593,15 +597,28 @@ export class P2PGameClient {
           }
           break;
         }
-        case 'room:updated':
+        case 'room:updated': {
+          const incomingVersion = packet.room.stateVersion ?? 0;
+          if (incomingVersion > 0 && incomingVersion < this.lastAppliedStateVersion) {
+            break;
+          }
+          if (incomingVersion > this.lastAppliedStateVersion) {
+            this.lastAppliedStateVersion = incomingVersion;
+          }
           this.listeners?.onRoomUpdated(packet.room);
           break;
+        }
         case 'room:chatMessage':
           this.listeners?.onChatMessage(packet.message);
           break;
-        case 'game:started':
+        case 'game:started': {
+          const incomingVersion = packet.room.stateVersion ?? 0;
+          if (incomingVersion > this.lastAppliedStateVersion) {
+            this.lastAppliedStateVersion = incomingVersion;
+          }
           this.listeners?.onGameStarted(packet.room);
           break;
+        }
         case 'room:closed':
           this.intentionalClose = true;
           this.teardown(false);
@@ -738,6 +755,7 @@ export class P2PGameClient {
 
     this.currentRoomCode = response.room.code;
     this.currentPlayerId = response.playerId;
+    this.lastAppliedStateVersion = response.room.stateVersion ?? 0;
     this.listeners?.onConnectionChange(true);
     return response;
   }
@@ -777,6 +795,7 @@ export class P2PGameClient {
 
     this.currentRoomCode = response.room.code;
     this.currentPlayerId = response.playerId;
+    this.lastAppliedStateVersion = response.room.stateVersion ?? 0;
     this.listeners?.onConnectionChange(true);
     return response;
   }
@@ -830,6 +849,27 @@ export class P2PGameClient {
     event: P2PEventName,
     rawPayload: unknown
   ): RoomActionResponse | SimpleActionResponse {
+    // Host-authoritative identity check: chặn mọi gói tin giả mạo playerId / roomCode từ Peer khác
+    if (event !== 'room:join' && event !== 'room:reconnect') {
+      const ctrl = rawPayload as Partial<RoomControlPayload> | null;
+      const roomCode = ctrl?.roomCode ?? '';
+      const claimedPlayerId = ctrl?.playerId ?? '';
+      if (
+        !this.roomManager.verifyCallerIdentity(
+          callerPeerId,
+          roomCode,
+          claimedPlayerId
+        )
+      ) {
+        return {
+          ok: false,
+          code: 'INVALID_ACTION',
+          message:
+            'Xác thực quyền người chơi thất bại (Host-authoritative validation).',
+        };
+      }
+    }
+
     switch (event) {
       case 'room:join': {
         const p = rawPayload as JoinRoomPayload;

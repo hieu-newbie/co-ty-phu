@@ -1,0 +1,647 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  CHANCE_CARDS,
+  COMMUNITY_CHEST_CARDS,
+  GAME_CONFIG,
+} from '@shared/boardData';
+import type { GameRoom, Player } from '@shared/types';
+import { GameEngine } from '../engine/gameEngine';
+import {
+  isCsprngAvailable,
+  rollFairDie,
+  shuffleArray,
+  type DiceRollerFn,
+} from '../engine/random';
+import { HostRoomManager } from '../engine/roomManager';
+import {
+  clearSession,
+  loadHostRoomSnapshot,
+  loadLocalSession,
+  saveHostRoomSnapshot,
+  saveSession,
+} from '../lib/storage';
+
+// ============================================================================
+// Helper dựng phòng & điều khiển xúc xắc xác định cho kiểm thử luồng biên
+// ============================================================================
+
+function createQueuedDiceRoller(rolls: Array<[number, number]>): DiceRollerFn {
+  let cursor = 0;
+  return () => {
+    const next = rolls[cursor];
+    if (!next) {
+      throw new Error(`Hết danh sách xúc xắc mẫu tại lượt gọi #${cursor + 1}`);
+    }
+    cursor += 1;
+    return next;
+  };
+}
+
+function createPlayingRoom(
+  engine: GameEngine,
+  playerCount = 2
+): { room: GameRoom; players: Player[] } {
+  const tokenIds = [
+    'xe-may',
+    'thuyen-rong',
+    'non-la',
+    'vuong-mien',
+    'den-long',
+    'mu-ty-phu',
+  ] as const;
+
+  const players: Player[] = Array.from({ length: playerCount }).map((_, idx) => ({
+    id: `p${idx + 1}`,
+    name: `Người chơi ${idx + 1}`,
+    tokenId: tokenIds[idx],
+    color: ['#E11D48', '#2563EB', '#059669', '#D97706'][idx] ?? '#7C3AED',
+    isHost: idx === 0,
+    isBot: false,
+    isConnected: true,
+    joinedAt: Date.now() + idx,
+    money: GAME_CONFIG.STARTING_MONEY,
+    position: 0,
+    inJail: false,
+    jailTurns: 0,
+    getOutOfJailCards: 0,
+    isBankrupt: false,
+  }));
+
+  const room: GameRoom = {
+    code: 'TEST01',
+    status: 'playing',
+    maxPlayers: GAME_CONFIG.MAX_PLAYERS,
+    minPlayers: GAME_CONFIG.MIN_PLAYERS,
+    createdAt: Date.now(),
+    stateVersion: 1,
+    players,
+    chatMessages: [],
+    gameState: null,
+  };
+
+  room.gameState = engine.createInitialGameState(room);
+  // Cố định thứ tự lượt [p1, p2, ...] để kiểm thử xác định 100%
+  room.gameState.turnOrder = players.map((p) => p.id);
+  room.gameState.currentTurnIndex = 0;
+
+  return { room, players };
+}
+
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.has(key) ? (store.get(key) ?? null) : null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
+  };
+}
+
+describe('Cờ Tỷ Phú Online — Bộ kiểm thử Luồng biên (Edge Cases)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  // ==========================================================================
+  // 1. Đi qua ô Bắt Đầu kèm hiệu ứng đặc biệt
+  // ==========================================================================
+  describe('1. Đi qua ô Bắt Đầu (#0) kèm hiệu ứng đặc biệt', () => {
+    it('đi thường qua ô #0 BẮT ĐẦU được cộng +200 triệu', () => {
+      const engine = new GameEngine(createQueuedDiceRoller([[3, 2]]));
+      const { room, players } = createPlayingRoom(engine, 2);
+      const p1 = players[0];
+      const onAsyncUpdate = vi.fn();
+
+      // Đặt p1 ở ô #37 (Hồ Tây), tung 3+2=5 -> qua #0 đến ô #2 (Khí Vận)
+      p1.position = 37;
+      p1.money = 1000;
+
+      const res = engine.rollDice(room, p1.id, onAsyncUpdate);
+      expect(res.response.ok).toBe(true);
+      expect(p1.position).toBe(2);
+      expect(p1.money).toBe(1000 + GAME_CONFIG.PASS_GO_BONUS);
+      expect(room.gameState?.lastMove?.passedGo).toBe(true);
+
+      vi.advanceTimersByTime(1000);
+      expect(onAsyncUpdate).toHaveBeenCalled();
+      engine.cancelRoomTimer(room.code);
+    });
+
+    it('rút thẻ Cơ Hội "Tiến thẳng về BẮT ĐẦU" (chance-01) được cộng +200 triệu', () => {
+      const engine = new GameEngine(createQueuedDiceRoller([[3, 4]]));
+      const { room, players } = createPlayingRoom(engine, 2);
+      const p1 = players[0];
+      const onAsyncUpdate = vi.fn();
+
+      // Đặt thẻ chance-01 ở đỉnh bộ bài Cơ Hội, đặt p1 ở ô #0, tung 7 -> ô #7 (Cơ Hội)
+      room.gameState!.chanceDeck = ['chance-01'];
+      p1.position = 0;
+      p1.money = 1200;
+
+      engine.rollDice(room, p1.id, onAsyncUpdate);
+      vi.advanceTimersByTime(800);
+
+      expect(room.gameState?.turnPhase).toBe('CARD_EFFECT');
+      expect(room.gameState?.activeCard?.card.id).toBe('chance-01');
+
+      const resolveRes = engine.resolveCard(room, p1.id, onAsyncUpdate);
+      expect(resolveRes.response.ok).toBe(true);
+      expect(p1.position).toBe(0);
+      expect(p1.money).toBe(1200 + GAME_CONFIG.PASS_GO_BONUS);
+      expect(room.gameState?.lastMove?.passedGo).toBe(true);
+
+      vi.advanceTimersByTime(800);
+      expect(room.gameState?.turnPhase).toBe('END_TURN');
+      engine.cancelRoomTimer(room.code);
+    });
+
+    it('rút thẻ "Vào Tù ngay lập tức" (chance-15) KHÔNG được nhận +200 triệu dù đi ngang qua ô #0', () => {
+      const engine = new GameEngine(createQueuedDiceRoller([[2, 4]]));
+      const { room, players } = createPlayingRoom(engine, 2);
+      const p1 = players[0];
+      const onAsyncUpdate = vi.fn();
+
+      // Đặt p1 ở ô #30+ -> ô #36 (Cơ Hội), nếu đi thuận về #10 sẽ qua #0 nhưng thẻ Vào Tù KHÔNG được cộng lương
+      room.gameState!.chanceDeck = ['chance-15'];
+      p1.position = 30; // tung 6 -> ô #36 (Cơ Hội)
+      p1.money = 1200;
+
+      engine.rollDice(room, p1.id, onAsyncUpdate);
+      vi.advanceTimersByTime(800);
+
+      expect(room.gameState?.turnPhase).toBe('CARD_EFFECT');
+      expect(room.gameState?.activeCard?.card.id).toBe('chance-15');
+
+      const resolveRes = engine.resolveCard(room, p1.id, onAsyncUpdate);
+      expect(resolveRes.response.ok).toBe(true);
+      expect(p1.position).toBe(GAME_CONFIG.JAIL_TILE_ID);
+      expect(p1.inJail).toBe(true);
+      expect(p1.money).toBe(1200); // Tuyệt đối không được +200tr
+      expect(room.gameState?.lastMove?.passedGo).toBe(false);
+      expect(room.gameState?.turnPhase).toBe('END_TURN');
+      engine.cancelRoomTimer(room.code);
+    });
+  });
+
+  // ==========================================================================
+  // 2. Tung đôi 3 lần liên tiếp -> Vào Tù ngay lập tức
+  // ==========================================================================
+  describe('2. Tung đôi 3 lần liên tiếp trong cùng 1 lượt', () => {
+    it('tung đôi 2 lần được đi thêm lượt; tung đôi lần 3 bị đưa thẳng vào Tù và kết thúc lượt ngay', () => {
+      const engine = new GameEngine(
+        createQueuedDiceRoller([
+          [1, 1], // Lần 1: ô 0 -> ô 2 (Khí Vận) -> đổi sang ô 20/10 để gọn: đặt p1 ở 8 -> 10 (Thăm Tù)
+          [5, 5], // Lần 2: ô 10 -> ô 20 (Đỗ Xe Miễn Phí)
+          [3, 3], // Lần 3: Tung đôi 3 lần liên tiếp -> Vào Tù ngay!
+        ])
+      );
+      const { room, players } = createPlayingRoom(engine, 2);
+      const [p1, p2] = players;
+      const onAsyncUpdate = vi.fn();
+
+      p1.position = 8;
+
+      // Đôi lần 1: 8 + 2 = 10 (Thăm Tù)
+      engine.rollDice(room, p1.id, onAsyncUpdate);
+      vi.advanceTimersByTime(800);
+      expect(room.gameState?.doublesCount).toBe(1);
+      expect(room.gameState?.hasExtraTurn).toBe(true);
+      expect(room.gameState?.turnPhase).toBe('END_TURN');
+      engine.endTurn(room, p1.id);
+      expect(room.gameState?.turnPhase).toBe('WAITING_ROLL');
+      expect(room.gameState?.turnOrder[room.gameState.currentTurnIndex]).toBe(p1.id);
+
+      // Đôi lần 2: 10 + 10 = 20 (Đỗ Xe Miễn Phí)
+      engine.rollDice(room, p1.id, onAsyncUpdate);
+      vi.advanceTimersByTime(800);
+      expect(room.gameState?.doublesCount).toBe(2);
+      expect(room.gameState?.hasExtraTurn).toBe(true);
+      engine.endTurn(room, p1.id);
+      expect(room.gameState?.turnPhase).toBe('WAITING_ROLL');
+      expect(room.gameState?.turnOrder[room.gameState.currentTurnIndex]).toBe(p1.id);
+
+      // Đôi lần 3: Vào Tù ngay, không di chuyển và không có lượt thưởng
+      const moneyBefore = p1.money;
+      engine.rollDice(room, p1.id, onAsyncUpdate);
+      expect(p1.inJail).toBe(true);
+      expect(p1.position).toBe(GAME_CONFIG.JAIL_TILE_ID);
+      expect(p1.money).toBe(moneyBefore);
+      expect(room.gameState?.hasExtraTurn).toBe(false);
+      expect(room.gameState?.doublesCount).toBe(0);
+      expect(room.gameState?.turnPhase).toBe('END_TURN');
+
+      // Kết thúc lượt -> chuyển sang p2
+      engine.endTurn(room, p1.id);
+      expect(room.gameState?.turnOrder[room.gameState.currentTurnIndex]).toBe(p2.id);
+      expect(room.gameState?.turnPhase).toBe('WAITING_ROLL');
+      engine.cancelRoomTimer(room.code);
+    });
+  });
+
+  // ==========================================================================
+  // 3. Phá sản & Xử lý Nợ (DEBT_RESOLUTION)
+  // ==========================================================================
+  describe('3. Xử lý Nợ (DEBT_RESOLUTION) và Phá sản', () => {
+    it('nợ người chơi khác: buộc bán nhà/thế chấp trước khi trả nợ; nếu phá sản chuyển toàn bộ tài sản cho chủ nợ và loại khỏi vòng lượt', () => {
+      const engine = new GameEngine(createQueuedDiceRoller([[1, 2]]));
+      const { room, players } = createPlayingRoom(engine, 3);
+      const [p1, p2, p3] = players;
+      const onAsyncUpdate = vi.fn();
+      const game = room.gameState!;
+
+      // p2 sở hữu ô #39 (Hồ Hoàn Kiếm) có Khách sạn -> tiền thuê = 2.000 triệu
+      game.properties[39] = {
+        tileId: 39,
+        ownerId: p2.id,
+        houses: 5,
+        isMortgaged: false,
+      };
+      // p1 sở hữu bộ Nâu (#1, #3) và đã xây 1 nhà ở #1 (giá xây 50tr, bán được +25tr; thế chấp #1=30tr, #3=30tr)
+      game.properties[1] = {
+        tileId: 1,
+        ownerId: p1.id,
+        houses: 1,
+        isMortgaged: false,
+      };
+      game.properties[3] = {
+        tileId: 3,
+        ownerId: p1.id,
+        houses: 0,
+        isMortgaged: false,
+      };
+
+      p1.position = 36; // tung 1+2=3 -> dừng ô #39 (Hồ Hoàn Kiếm)
+      p1.money = 100;
+      p2.money = 500;
+
+      engine.rollDice(room, p1.id, onAsyncUpdate);
+      vi.advanceTimersByTime(800);
+
+      // Rơi vào DEBT_RESOLUTION với số dư âm -1900
+      expect(game.turnPhase).toBe('DEBT_RESOLUTION');
+      expect(game.debt?.debtorId).toBe(p1.id);
+      expect(game.debt?.creditorId).toBe(p2.id);
+      expect(p1.money).toBe(-1900);
+
+      // Chưa xoay đủ tiền -> settleDebt bị chặn
+      const settleFail = engine.settleDebt(room, p1.id, onAsyncUpdate);
+      expect(settleFail.response.ok).toBe(false);
+      expect(settleFail.response.code).toBe('INSUFFICIENT_FUNDS');
+
+      // Trong DEBT_RESOLUTION được phép bán nhà (+25tr) và thế chấp đất (+30tr)
+      const sellRes = engine.sellHouse(room, p1.id, 1);
+      expect(sellRes.response.ok).toBe(true);
+      expect(p1.money).toBe(-1875);
+
+      const mortgageRes = engine.mortgageProperty(room, p1.id, 3);
+      expect(mortgageRes.response.ok).toBe(true);
+      expect(p1.money).toBe(-1845);
+
+      // Vẫn âm tiền -> p1 tuyên bố Phá sản
+      const bankruptRes = engine.declareBankruptcy(room, p1.id);
+      expect(bankruptRes.response.ok).toBe(true);
+      expect(p1.isBankrupt).toBe(true);
+      expect(p1.money).toBe(0);
+
+      // Toàn bộ sổ đỏ của p1 (#1 và #3) chuyển sang chủ nợ p2
+      expect(game.properties[1]?.ownerId).toBe(p2.id);
+      expect(game.properties[3]?.ownerId).toBe(p2.id);
+      // Tiền thanh lý còn lại của p1 (100 ban đầu + 25 bán nhà + 30 thế chấp = 155tr) chuyển cho p2
+      expect(p2.money).toBe(500 + 155);
+
+      // p1 bị loại khỏi vòng lượt -> lượt chuyển sang p2, sau đó sang p3, rồi quay lại p2 (bỏ qua p1)
+      expect(room.status).toBe('playing');
+      expect(game.turnOrder[game.currentTurnIndex]).toBe(p2.id);
+
+      game.turnPhase = 'END_TURN';
+      engine.endTurn(room, p2.id);
+      expect(game.turnOrder[game.currentTurnIndex]).toBe(p3.id);
+
+      game.turnPhase = 'END_TURN';
+      engine.endTurn(room, p3.id);
+      expect(game.turnOrder[game.currentTurnIndex]).toBe(p2.id);
+
+      engine.cancelRoomTimer(room.code);
+    });
+
+    it('nợ Ngân hàng (ô Thuế Thu Nhập 200tr): khi phá sản toàn bộ đất trả về vô chủ và kết thúc ván nếu chỉ còn 1 người', () => {
+      const engine = new GameEngine(createQueuedDiceRoller([[1, 3]]));
+      const { room, players } = createPlayingRoom(engine, 2);
+      const [p1, p2] = players;
+      const onAsyncUpdate = vi.fn();
+      const game = room.gameState!;
+
+      game.properties[6] = {
+        tileId: 6,
+        ownerId: p1.id,
+        houses: 0,
+        isMortgaged: false,
+      };
+      p1.position = 0; // tung 4 -> ô #4 (Thuế Thu Nhập -200tr)
+      p1.money = 50;
+
+      engine.rollDice(room, p1.id, onAsyncUpdate);
+      vi.advanceTimersByTime(800);
+
+      expect(game.turnPhase).toBe('DEBT_RESOLUTION');
+      expect(game.debt?.creditorId).toBeNull();
+      expect(p1.money).toBe(-150);
+
+      const res = engine.declareBankruptcy(room, p1.id);
+      expect(res.response.ok).toBe(true);
+      expect(p1.isBankrupt).toBe(true);
+      // Đất #6 được trả về vô chủ (xóa khỏi properties)
+      expect(game.properties[6]).toBeUndefined();
+      // Chỉ còn 1 người chơi (p2) -> ván đấu kết thúc, p2 thắng
+      expect(room.status).toBe('finished');
+      expect(game.winnerId).toBe(p2.id);
+      engine.cancelRoomTimer(room.code);
+    });
+  });
+
+  // ==========================================================================
+  // 4. Đấu giá & Cân bằng kinh tế (4 Bến xe & Điện/Nước)
+  // ==========================================================================
+  describe('4. Đấu giá & Công thức tính tiền thuê Bến xe / Điện Nước', () => {
+    it('đấu giá chặn đặt giá vượt quá số tiền đang có và trao đất đúng cho người trả cao nhất', () => {
+      const engine = new GameEngine(createQueuedDiceRoller([[1, 2]]));
+      const { room, players } = createPlayingRoom(engine, 2);
+      const [p1, p2] = players;
+      const onAsyncUpdate = vi.fn();
+      const game = room.gameState!;
+
+      p1.position = 0; // tung 3 -> ô #3 (Phố Cổ Đồng Văn, giá 60tr)
+      p2.money = 120;
+
+      engine.rollDice(room, p1.id, onAsyncUpdate);
+      vi.advanceTimersByTime(800);
+      expect(game.turnPhase).toBe('DECISION_BUY');
+
+      // p1 từ chối mua -> mở phiên đấu giá
+      const skipRes = engine.skipProperty(room, p1.id, onAsyncUpdate);
+      expect(skipRes.response.ok).toBe(true);
+      expect(game.turnPhase).toBe('AUCTION');
+
+      // p2 đặt giá 130tr vượt quá số dư 120tr -> phải bị từ chối với INSUFFICIENT_FUNDS
+      const overBid = engine.auctionBid(room, p2.id, 130, onAsyncUpdate);
+      expect(overBid.response.ok).toBe(false);
+      expect(overBid.response.code).toBe('INSUFFICIENT_FUNDS');
+
+      // p2 đặt giá hợp lệ 80tr
+      const validBid = engine.auctionBid(room, p2.id, 80, onAsyncUpdate);
+      expect(validBid.response.ok).toBe(true);
+      expect(game.auction?.currentBid).toBe(80);
+      expect(game.auction?.highestBidderId).toBe(p2.id);
+
+      // p1 rút lui -> p2 thắng đấu giá ngay lập tức
+      const passRes = engine.auctionPass(room, p1.id, onAsyncUpdate);
+      expect(passRes.response.ok).toBe(true);
+      expect(game.properties[3]?.ownerId).toBe(p2.id);
+      expect(p2.money).toBe(40); // 120 - 80
+      expect(game.turnPhase).toBe('END_TURN');
+      engine.cancelRoomTimer(room.code);
+    });
+
+    it('tính chính xác tiền thuê 4 Bến xe: 25 / 50 / 100 / 200 triệu', () => {
+      const stationIds = [5, 15, 25, 35];
+      const expectedRents = [25, 50, 100, 200];
+
+      expectedRents.forEach((expectedRent, index) => {
+        const ownedCount = index + 1;
+        const engine = new GameEngine(createQueuedDiceRoller([[2, 3]])); // tổng 5 -> từ #0 đến #5 (Bến Xe Miền Đông)
+        const { room, players } = createPlayingRoom(engine, 2);
+        const [p1, p2] = players;
+        const game = room.gameState!;
+
+        for (let i = 0; i < ownedCount; i += 1) {
+          game.properties[stationIds[i]] = {
+            tileId: stationIds[i],
+            ownerId: p2.id,
+            houses: 0,
+            isMortgaged: false,
+          };
+        }
+
+        const p1Before = p1.money;
+        const p2Before = p2.money;
+
+        engine.rollDice(room, p1.id, vi.fn());
+        vi.advanceTimersByTime(800);
+
+        expect(game.lastRentPayment?.amount).toBe(expectedRent);
+        expect(p1.money).toBe(p1Before - expectedRent);
+        expect(p2.money).toBe(p2Before + expectedRent);
+        engine.cancelRoomTimer(room.code);
+      });
+    });
+
+    it('tính chính xác tiền thuê Công ty Điện/Nước: 4× xúc xắc (1 công ty) và 10× xúc xắc (2 công ty)', () => {
+      // Trường hợp 1 công ty (Điện Lực #12), tung 3+4 = 7 -> thuê = 4 × 7 = 28tr
+      {
+        const engine = new GameEngine(createQueuedDiceRoller([[3, 4]]));
+        const { room, players } = createPlayingRoom(engine, 2);
+        const [p1, p2] = players;
+        const game = room.gameState!;
+
+        p1.position = 5; // 5 + 7 = 12 (Điện Lực)
+        game.properties[12] = {
+          tileId: 12,
+          ownerId: p2.id,
+          houses: 0,
+          isMortgaged: false,
+        };
+
+        engine.rollDice(room, p1.id, vi.fn());
+        vi.advanceTimersByTime(800);
+        expect(game.lastRentPayment?.amount).toBe(28);
+        engine.cancelRoomTimer(room.code);
+      }
+
+      // Trường hợp cả 2 công ty (Điện Lực #12 & Cấp Nước #28), tung 4+5 = 9 -> thuê = 10 × 9 = 90tr
+      {
+        const engine = new GameEngine(createQueuedDiceRoller([[4, 5]]));
+        const { room, players } = createPlayingRoom(engine, 2);
+        const [p1, p2] = players;
+        const game = room.gameState!;
+
+        p1.position = 3; // 3 + 9 = 12 (Điện Lực)
+        game.properties[12] = {
+          tileId: 12,
+          ownerId: p2.id,
+          houses: 0,
+          isMortgaged: false,
+        };
+        game.properties[28] = {
+          tileId: 28,
+          ownerId: p2.id,
+          houses: 0,
+          isMortgaged: false,
+        };
+
+        engine.rollDice(room, p1.id, vi.fn());
+        vi.advanceTimersByTime(800);
+        expect(game.lastRentPayment?.amount).toBe(90);
+        engine.cancelRoomTimer(room.code);
+      }
+    });
+  });
+
+  // ==========================================================================
+  // 5. Tải lại trang / Mất kết nối (Reconnect) & Host-Authoritative Validation
+  // ==========================================================================
+  describe('5. Khôi phục Snapshot từ localStorage (Reconnect) & Anti-cheat Host Validation', () => {
+    it('lưu và khôi phục trọn vẹn vị trí, tiền mặt, sổ đỏ và stateVersion sau khi F5', () => {
+      const mockLocal = createMemoryStorage();
+      const mockSession = createMemoryStorage();
+      vi.stubGlobal('localStorage', mockLocal);
+      vi.stubGlobal('sessionStorage', mockSession);
+
+      const manager = new HostRoomManager();
+      const created = manager.createRoom('host-local', 'Minh', 'xe-may', 'VN2026');
+      expect(created.response.ok).toBe(true);
+      if (!created.response.ok) return;
+
+      const hostId = created.response.playerId;
+      const joined = manager.joinRoom('peer-guest-1', 'VN2026', 'Lan', 'thuyen-rong');
+      expect(joined.response.ok).toBe(true);
+      if (!joined.response.ok) return;
+      const guestId = joined.response.playerId;
+
+      const started = manager.startGame('VN2026', hostId);
+      expect(started.response.ok).toBe(true);
+
+      const room = manager.getRoom('VN2026')!;
+      // Giả lập trạng thái giữa ván đấu: di chuyển, mua đất, xây nhà và tăng stateVersion
+      room.players[0].position = 16;
+      room.players[0].money = 920;
+      room.players[1].position = 24;
+      room.players[1].money = 1180;
+      room.gameState!.properties[1] = {
+        tileId: 1,
+        ownerId: hostId,
+        houses: 2,
+        isMortgaged: false,
+      };
+      room.gameState!.properties[24] = {
+        tileId: 24,
+        ownerId: guestId,
+        houses: 0,
+        isMortgaged: true,
+      };
+      manager.bumpStateVersion(room);
+      manager.bumpStateVersion(room);
+      const expectedVersion = room.stateVersion;
+
+      // Lưu phiên & snapshot
+      saveSession({ roomCode: 'VN2026', playerId: hostId, role: 'host' });
+      saveHostRoomSnapshot(room);
+
+      // Giả lập F5 / đóng mở tab: xóa sessionStorage, chỉ còn localStorage
+      mockSession.clear();
+
+      const restoredSession = loadLocalSession();
+      expect(restoredSession).toEqual({
+        roomCode: 'VN2026',
+        playerId: hostId,
+        role: 'host',
+      });
+
+      const snapshot = loadHostRoomSnapshot('VN2026');
+      expect(snapshot).not.toBeNull();
+
+      // Khởi tạo HostRoomManager mới và nạp lại snapshot
+      const newManager = new HostRoomManager();
+      const restoredRoom = newManager.restoreHostRoom(snapshot!, 'host-local');
+
+      expect(restoredRoom.code).toBe('VN2026');
+      expect(restoredRoom.stateVersion).toBe(expectedVersion);
+      expect(restoredRoom.players[0].position).toBe(16);
+      expect(restoredRoom.players[0].money).toBe(920);
+      expect(restoredRoom.players[1].position).toBe(24);
+      expect(restoredRoom.players[1].money).toBe(1180);
+      expect(restoredRoom.gameState?.properties[1]).toEqual({
+        tileId: 1,
+        ownerId: hostId,
+        houses: 2,
+        isMortgaged: false,
+      });
+      expect(restoredRoom.gameState?.properties[24]).toEqual({
+        tileId: 24,
+        ownerId: guestId,
+        houses: 0,
+        isMortgaged: true,
+      });
+
+      // Khách kết nối lại sau khi Host mở lại phòng
+      const reconn = newManager.reconnectPlayer('peer-guest-2', 'VN2026', guestId);
+      expect(reconn.response.ok).toBe(true);
+      expect(
+        restoredRoom.players.find((p) => p.id === guestId)?.isConnected
+      ).toBe(true);
+
+      // Xác thực Host-authoritative chặn giả mạo playerId từ Peer khác
+      expect(
+        newManager.verifyCallerIdentity('peer-guest-2', 'VN2026', guestId)
+      ).toBe(true);
+      expect(
+        newManager.verifyCallerIdentity('peer-guest-2', 'VN2026', hostId)
+      ).toBe(false);
+      expect(
+        newManager.verifyCallerIdentity('peer-attacker', 'VN2026', hostId)
+      ).toBe(false);
+
+      clearSession();
+    });
+  });
+
+  // ==========================================================================
+  // 6. Kiểm chứng độ đồng đều bộ sinh số ngẫu nhiên CSPRNG (10.000 lượt tung)
+  // ==========================================================================
+  describe('6. Kiểm chứng độ đồng đều RNG (CSPRNG crypto.getRandomValues)', () => {
+    it('tung 10.000 lần xúc xắc bằng CSPRNG có tỷ lệ mỗi mặt 1–6 nằm trong [15% – 18.5%]', () => {
+      expect(isCsprngAvailable()).toBe(true);
+
+      const totalRolls = 10_000;
+      const counts = [0, 0, 0, 0, 0, 0];
+
+      for (let i = 0; i < totalRolls; i += 1) {
+        const face = rollFairDie();
+        expect(face).toBeGreaterThanOrEqual(1);
+        expect(face).toBeLessThanOrEqual(6);
+        expect(Number.isInteger(face)).toBe(true);
+        counts[face - 1] += 1;
+      }
+
+      for (let face = 1; face <= 6; face += 1) {
+        const ratio = counts[face - 1] / totalRolls;
+        expect(ratio).toBeGreaterThanOrEqual(0.15);
+        expect(ratio).toBeLessThanOrEqual(0.185);
+      }
+
+      // Kiểm tra xáo bài Cơ Hội / Khí Vận giữ nguyên đầy đủ 16 thẻ không trùng lặp
+      const shuffledChance = shuffleArray(CHANCE_CARDS.map((c) => c.id));
+      const shuffledChest = shuffleArray(COMMUNITY_CHEST_CARDS.map((c) => c.id));
+      expect(new Set(shuffledChance).size).toBe(CHANCE_CARDS.length);
+      expect(new Set(shuffledChest).size).toBe(COMMUNITY_CHEST_CARDS.length);
+    });
+  });
+});
