@@ -1,24 +1,34 @@
-// Service Worker chuẩn PWA cho Cờ Tỷ Phú Online
+// Service Worker chuẩn PWA cho Cờ Tỷ Phú Online (tương thích thư mục con /co-ty-phu/)
 // QUAN TRỌNG: Chỉ cache tài nguyên tĩnh (HTML/CSS/JS/Icon/Font).
-// Tuyệt đối KHÔNG cache /socket.io/* hay /api/* để bảo toàn kết nối real-time.
+// Tuyệt đối KHÔNG cache /socket.io/*, /api/* hay signaling PeerJS.
 
-const CACHE_NAME = 'co-ty-phu-static-v1';
+const CACHE_NAME = 'co-ty-phu-static-v2';
 
-const PRECACHE_URLS = [
-  '/',
-  '/index.html',
-  '/manifest.webmanifest',
-  '/icons/icon.svg',
-  '/icons/icon-192x192.png',
-  '/icons/icon-512x512.png',
-  '/icons/apple-touch-icon.png',
-];
+function getBasePath() {
+  try {
+    const p = new URL(self.registration.scope).pathname;
+    return p.endsWith('/') ? p : `${p}/`;
+  } catch {
+    return '/co-ty-phu/';
+  }
+}
 
 self.addEventListener('install', (event) => {
+  const base = getBasePath();
+  const precacheUrls = [
+    base,
+    `${base}index.html`,
+    `${base}manifest.webmanifest`,
+    `${base}icons/icon.svg`,
+    `${base}icons/icon-192x192.png`,
+    `${base}icons/icon-512x512.png`,
+    `${base}icons/apple-touch-icon.png`,
+  ];
+
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then((cache) => cache.addAll(precacheUrls))
       .then(() => self.skipWaiting())
       .catch(() => self.skipWaiting())
   );
@@ -41,23 +51,22 @@ self.addEventListener('activate', (event) => {
 
 function isRealtimeOrApiRequest(url) {
   return (
-    url.pathname.startsWith('/socket.io') ||
-    url.pathname.startsWith('/api/') ||
+    url.pathname.includes('/socket.io') ||
+    url.pathname.includes('/api/') ||
     url.pathname === '/api' ||
     url.hostname.includes('peerjs')
   );
 }
 
-function isStaticAsset(url) {
+function isStaticAsset(url, base) {
   if (url.origin === self.location.origin) {
     return (
-      url.pathname.startsWith('/assets/') ||
-      url.pathname.startsWith('/icons/') ||
-      url.pathname === '/manifest.webmanifest' ||
+      url.pathname.startsWith(`${base}assets/`) ||
+      url.pathname.startsWith(`${base}icons/`) ||
+      url.pathname === `${base}manifest.webmanifest` ||
       /\.(js|css|png|svg|ico|webp|woff2?)$/i.test(url.pathname)
     );
   }
-  // Cache font Google Fonts cho hiển thị tiếng Việt mượt mà
   return (
     url.hostname === 'fonts.googleapis.com' ||
     url.hostname === 'fonts.gstatic.com'
@@ -66,36 +75,31 @@ function isStaticAsset(url) {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-
-  // Bỏ qua mọi request không phải GET (POST/PUT/WebSocket upgrade...)
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-
-  // Chỉ xử lý HTTP/HTTPS
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
-
-  // TUYỆT ĐỐI KHÔNG cache Socket.IO hoặc API
   if (isRealtimeOrApiRequest(url)) return;
 
-  // Với trang điều hướng HTML: ưu tiên mạng (Network-First), fallback cache khi offline
+  const base = getBasePath();
+
   if (request.mode === 'navigate') {
+    const indexKey = `${base}index.html`;
     event.respondWith(
       fetch(request)
         .then((response) => {
           if (response && response.ok && url.origin === self.location.origin) {
             const cloned = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', cloned));
+            caches.open(CACHE_NAME).then((cache) => cache.put(indexKey, cloned));
           }
           return response;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(() => caches.match(indexKey))
     );
     return;
   }
 
-  // Với file tĩnh (JS, CSS, Icon, Font): Cache-First kèm cập nhật nền (Stale-While-Revalidate)
-  if (isStaticAsset(url)) {
+  if (isStaticAsset(url, base)) {
     event.respondWith(
       caches.match(request).then((cached) => {
         const networkFetch = fetch(request)

@@ -52,9 +52,12 @@ export function dismissIosHint(): void {
 export function registerServiceWorker(): void {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
 
+  const baseUrl = import.meta.env.BASE_URL || '/';
+  const swUrl = `${baseUrl}sw.js`;
+
   window.addEventListener('load', () => {
     navigator.serviceWorker
-      .register('/sw.js', { scope: '/' })
+      .register(swUrl, { scope: baseUrl })
       .catch((err) => {
         console.warn('[PWA] Không thể đăng ký Service Worker:', err);
       });

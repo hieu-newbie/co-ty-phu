@@ -2,8 +2,8 @@
   "name": "Cờ Tỷ Phú Online",
   "short_name": "Cờ Tỷ Phú",
   "description": "Cờ Tỷ Phú Việt Nam Online 40 ô chuẩn quốc tế — Chơi cùng bạn bè hoặc AI Bot trên máy tính và điện thoại.",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "/co-ty-phu/",
+  "scope": "/co-ty-phu/",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#04241e",
@@ -12,19 +12,19 @@
   "categories": ["games", "entertainment"],
   "icons": [
     {
-      "src": "/icons/icon-192x192.png",
+      "src": "./icons/icon-192x192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-512x512.png",
+      "src": "./icons/icon-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-maskable-512x512.png",
+      "src": "./icons/icon-maskable-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
