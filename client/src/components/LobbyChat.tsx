@@ -159,25 +159,27 @@ export const LobbyChat = memo(function LobbyChat({
         )}
       </div>
 
-      {/* Quick Chat Pills */}
+      {/* Quick Chat Pills — ẩn scrollbar thô và mờ dần tinh tế ở mép phải */}
       <div
         className={`${
           compact ? 'px-2.5 pt-1.5 pb-1' : 'px-3 pt-2 pb-1.5'
-        } border-t border-white/10 bg-slate-900/60 flex gap-1.5 overflow-x-auto custom-scrollbar shrink-0`}
+        } border-t border-white/10 bg-slate-900/60 shrink-0`}
       >
-        {QUICK_CHAT_PRESETS.map((preset) => (
-          <button
-            key={preset}
-            type="button"
-            disabled={disabled}
-            onClick={() => onSendMessage(preset)}
-            className={`shrink-0 ${
-              compact ? 'min-h-[28px] text-[11px] px-2.5 py-0.5' : 'min-h-[36px] text-xs px-3 py-1'
-            } font-medium rounded-full bg-slate-800/90 hover:bg-indigo-500/25 hover:text-indigo-200 hover:border-indigo-400/40 text-slate-300 border border-white/10 transition cursor-pointer disabled:opacity-45`}
-          >
-            {preset}
-          </button>
-        ))}
+        <div className="flex gap-1.5 overflow-x-auto scrollbar-none quick-chat-fade-mask pr-6">
+          {QUICK_CHAT_PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              disabled={disabled}
+              onClick={() => onSendMessage(preset)}
+              className={`shrink-0 ${
+                compact ? 'min-h-[28px] text-[11px] px-2.5 py-0.5' : 'min-h-[36px] text-xs px-3 py-1'
+              } font-medium rounded-full bg-slate-800/90 hover:bg-indigo-500/25 hover:text-indigo-200 hover:border-indigo-400/40 text-slate-300 border border-white/10 transition cursor-pointer disabled:opacity-45`}
+            >
+              {preset}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Input Bar */}

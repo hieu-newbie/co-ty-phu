@@ -92,18 +92,16 @@ function NonCornerVectorIcon({ tile }: { tile: BoardTile }) {
 function CornerVectorArtwork({ tile }: { tile: BoardTile }) {
   if (tile.type === 'go') {
     return (
-      <div className="w-full h-full flex flex-col items-center justify-start gap-0.5 sm:gap-1 pt-[3px] sm:pt-1.5 px-1 select-none">
+      <div className="w-full h-full flex flex-col items-center justify-between py-[3px] sm:py-1.5 px-1 select-none">
         <span className="text-[5px] sm:text-[8px] xl:text-[9px] font-black font-mono-pin text-emerald-800 bg-emerald-100 border border-emerald-400/80 rounded-full px-1 sm:px-2 py-[0.5px] leading-tight shadow-sm">
           +200tr
         </span>
-        <div className="flex flex-col items-center justify-center gap-0.5 leading-none mt-[1px]">
-          <div className="w-4 h-4 sm:w-7 sm:h-7 xl:w-8 xl:h-8 rounded-lg sm:rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 border-b-2 border-emerald-800 shadow-md flex items-center justify-center text-white">
-            <ArrowBigLeft className="w-3 h-3 sm:w-4 sm:h-4 fill-current" />
-          </div>
-          <span className="text-[5.5px] sm:text-[9px] xl:text-[10px] font-black tracking-tight text-slate-900 leading-none">
-            BẮT ĐẦU
-          </span>
+        <div className="w-4 h-4 sm:w-7 sm:h-7 xl:w-8 xl:h-8 rounded-lg sm:rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 border-b-2 border-emerald-800 shadow-md flex items-center justify-center text-white">
+          <ArrowBigLeft className="w-3 h-3 sm:w-4 sm:h-4 fill-current" />
         </div>
+        <span className="text-[5.5px] sm:text-[9px] xl:text-[10px] font-black tracking-tight text-slate-900 leading-none">
+          BẮT ĐẦU
+        </span>
       </div>
     );
   }
@@ -252,7 +250,8 @@ export const BoardTileCell = memo(function BoardTileCell({
 
   const isVerticalBar = side === 'left' || side === 'right';
   const hasTokens = playersHere.length > 0;
-  const isCrowded = playersHere.length >= 3;
+  const hasMultipleTokens = playersHere.length >= 2;
+  const useTwoByTwoGrid = playersHere.length >= 3;
 
   const barPositionClass =
     side === 'bottom'
@@ -282,19 +281,6 @@ export const BoardTileCell = memo(function BoardTileCell({
         : side === 'right'
           ? 'right-0 inset-y-0 w-[3px] sm:w-[4px]'
           : 'bottom-0 inset-x-0 h-[3px] sm:h-[4px]';
-
-  // Neo nhóm pin quân cờ gọn gàng ở góc ô, tự xếp lưới khi đông người, không che tên đất
-  const tokenDockClass = isCorner
-    ? tile.type === 'jail'
-      ? 'top-[3px] left-[3px] flex-col items-start'
-      : 'bottom-[3px] left-[3px] flex-row items-end'
-    : side === 'top'
-      ? 'top-[2px] right-[2px] flex-row-reverse items-start'
-      : side === 'left'
-        ? 'top-[2px] left-[2px] flex-row items-start'
-        : side === 'right'
-          ? 'top-[2px] right-[2px] flex-row-reverse items-start'
-          : 'bottom-[2px] right-[2px] flex-row-reverse items-end';
 
   // Đổ viền chủ sở hữu rõ nét trên nền thẻ sáng
   const tileStyle: CSSProperties = {
@@ -404,11 +390,13 @@ export const BoardTileCell = memo(function BoardTileCell({
         </div>
       ) : (
         <div
-          className={`relative z-10 w-full h-full flex flex-col items-center justify-between px-[2px] py-[2px] sm:px-1 sm:py-[3.5px] ${contentPaddingClass} ${
+          className={`relative z-10 w-full h-full flex flex-col items-center ${
+            priceLabel ? 'justify-between' : 'justify-center'
+          } px-[2px] py-[2px] sm:px-1 sm:py-[3.5px] ${contentPaddingClass} ${
             isMortgaged ? 'opacity-45' : ''
           }`}
         >
-          <div className="flex-1 flex flex-col items-center justify-center gap-[1px] sm:gap-[2px] w-full min-h-0">
+          <div className="flex flex-col items-center justify-start gap-[1px] sm:gap-[2px] w-full min-h-0">
             <NonCornerVectorIcon tile={tile} />
             <span className="text-[5.5px] sm:text-[8.5px] xl:text-[9.5px] font-extrabold text-[#0F172A] leading-[1.06] tracking-[-0.02em] break-words w-full">
               {tile.shortName}
@@ -418,8 +406,6 @@ export const BoardTileCell = memo(function BoardTileCell({
           {priceLabel && (
             <span
               className={`text-[5px] sm:text-[8px] xl:text-[8.5px] font-black leading-none font-mono-pin ${
-                hasTokens && side === 'bottom' ? 'self-start pl-[1px]' : ''
-              } ${
                 tile.type === 'tax' ? 'text-rose-700' : 'text-emerald-700'
               }`}
             >
@@ -442,43 +428,53 @@ export const BoardTileCell = memo(function BoardTileCell({
         />
       )}
 
-      {/* Quân cờ dạng pin tròn có bóng đổ nổi bật, tự động thu gọn khi đông người */}
+      {/* Quân cờ dạng pin tròn căn giữa vùng trống của ô, tự xếp lưới 2x2 / hàng ngang và thu nhẹ khi đông người */}
       {hasTokens && (
         <div
-          className={`absolute ${tokenDockClass} flex flex-wrap gap-[2px] max-w-[92%] pointer-events-none z-20`}
+          className={`absolute inset-0 ${contentPaddingClass} flex items-center justify-center pointer-events-none z-20 p-[3px]`}
         >
-          {playersHere.map((p) => {
-            const token = getTokenOption(p.tokenId);
-            const hopKey = p.isMoving ? `${p.id}-hop-${p.stepTick}` : p.id;
-            const tokenStyle = {
-              backgroundColor: token.color,
-              '--token-glow': token.color,
-            } as CSSProperties;
+          <div
+            className={`${
+              useTwoByTwoGrid
+                ? 'grid grid-cols-2 place-items-center gap-[2px] scale-90'
+                : hasMultipleTokens
+                  ? 'flex items-center justify-center gap-[2px] scale-90'
+                  : 'flex items-center justify-center'
+            }`}
+          >
+            {playersHere.map((p) => {
+              const token = getTokenOption(p.tokenId);
+              const hopKey = p.isMoving ? `${p.id}-hop-${p.stepTick}` : p.id;
+              const tokenStyle = {
+                backgroundColor: token.color,
+                '--token-glow': token.color,
+              } as CSSProperties;
 
-            return (
-              <span
-                key={hopKey}
-                data-testid={`token-${p.id}`}
-                className={`token-piece token-pin-3d will-change-transform rounded-full flex items-center justify-center text-white border-[1.5px] border-white ring-1 ring-slate-900/35 ${
-                  isCrowded
-                    ? 'w-2.5 h-2.5 sm:w-[14px] sm:h-[14px] xl:w-[16px] xl:h-[16px]'
-                    : 'w-3 h-3 sm:w-[18px] sm:h-[18px] xl:w-[20px] xl:h-[20px]'
-                } ${p.isMoving ? 'animate-token-hop' : ''} ${
-                  p.isTurnPlayer ? 'token-active-glow' : ''
-                }`}
-                style={tokenStyle}
-              >
-                <TokenVectorIcon
-                  tokenId={p.tokenId}
-                  className={
-                    isCrowded
-                      ? 'w-1.5 h-1.5 sm:w-2 sm:h-2 xl:w-2.5 xl:h-2.5 stroke-[2.6]'
-                      : 'w-2 h-2 sm:w-2.5 sm:h-2.5 xl:w-3 xl:h-3 stroke-[2.6]'
-                  }
-                />
-              </span>
-            );
-          })}
+              return (
+                <span
+                  key={hopKey}
+                  data-testid={`token-${p.id}`}
+                  className={`token-piece token-pin-3d will-change-transform rounded-full flex items-center justify-center text-white border-[1.5px] border-white ring-1 ring-slate-900/40 ${
+                    useTwoByTwoGrid
+                      ? 'w-2.5 h-2.5 sm:w-[15px] sm:h-[15px] xl:w-[17px] xl:h-[17px]'
+                      : 'w-3 h-3 sm:w-[18px] sm:h-[18px] xl:w-[20px] xl:h-[20px]'
+                  } ${p.isMoving ? 'animate-token-hop' : ''} ${
+                    p.isTurnPlayer ? 'token-active-glow' : ''
+                  }`}
+                  style={tokenStyle}
+                >
+                  <TokenVectorIcon
+                    tokenId={p.tokenId}
+                    className={
+                      useTwoByTwoGrid
+                        ? 'w-1.5 h-1.5 sm:w-2 sm:h-2 xl:w-2.5 xl:h-2.5 stroke-[2.6]'
+                        : 'w-2 h-2 sm:w-2.5 sm:h-2.5 xl:w-3 xl:h-3 stroke-[2.6]'
+                    }
+                  />
+                </span>
+              );
+            })}
+          </div>
         </div>
       )}
 
