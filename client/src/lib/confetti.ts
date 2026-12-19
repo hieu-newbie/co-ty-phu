@@ -126,9 +126,9 @@ function spawnBurst(options: {
       tiltSpeed: 0.08 + Math.random() * 0.14,
       alpha: 1,
       gravity: options.gravity ?? 0.32,
-      drag: 0.985,
+      drag: 0.978,
       life: 0,
-      maxLife: 85 + Math.random() * 45,
+      maxLife: 46 + Math.random() * 24,
     });
   }
 
@@ -202,44 +202,55 @@ function startLoop() {
   rafId = window.requestAnimationFrame(tick);
 }
 
-/** Pháo giấy nhẹ sang trọng khi mua đất / thắng đấu giá */
+/** Pháo giấy nhẹ bắn gọn ở 2 bên mép và tan nhanh, không che đè vùng thông báo chính */
 export function firePropertyBuyConfetti(): void {
   spawnBurst({
-    originX: 0.42,
-    originY: 0.56,
-    count: 42,
-    spreadDeg: 78,
-    angleDeg: -90,
-    speedMin: 6.5,
-    speedMax: 13.5,
+    originX: 0.04,
+    originY: 0.68,
+    count: 18,
+    spreadDeg: 40,
+    angleDeg: -52,
+    speedMin: 7,
+    speedMax: 12.5,
     colors: LUXURY_GOLD_PALETTE,
-    gravity: 0.34,
+    gravity: 0.42,
+  });
+  spawnBurst({
+    originX: 0.96,
+    originY: 0.68,
+    count: 18,
+    spreadDeg: 40,
+    angleDeg: -128,
+    speedMin: 7,
+    speedMax: 12.5,
+    colors: LUXURY_GOLD_PALETTE,
+    gravity: 0.42,
   });
 }
 
-/** Pháo giấy rực rỡ khi nâng cấp Khách sạn */
+/** Pháo giấy rực rỡ gọn ở 2 mép khi nâng cấp Khách sạn */
 export function fireHotelConfetti(): void {
   spawnBurst({
-    originX: 0.32,
-    originY: 0.58,
-    count: 48,
-    spreadDeg: 68,
-    angleDeg: -72,
-    speedMin: 7.5,
-    speedMax: 15,
+    originX: 0.05,
+    originY: 0.62,
+    count: 30,
+    spreadDeg: 48,
+    angleDeg: -55,
+    speedMin: 8,
+    speedMax: 14,
     colors: HOTEL_CELEBRATION_PALETTE,
-    gravity: 0.32,
+    gravity: 0.38,
   });
   spawnBurst({
-    originX: 0.56,
-    originY: 0.58,
-    count: 48,
-    spreadDeg: 68,
-    angleDeg: -108,
-    speedMin: 7.5,
-    speedMax: 15,
+    originX: 0.95,
+    originY: 0.62,
+    count: 30,
+    spreadDeg: 48,
+    angleDeg: -125,
+    speedMin: 8,
+    speedMax: 14,
     colors: HOTEL_CELEBRATION_PALETTE,
-    gravity: 0.32,
+    gravity: 0.38,
   });
 }
 

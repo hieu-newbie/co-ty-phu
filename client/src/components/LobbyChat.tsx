@@ -12,6 +12,7 @@ interface LobbyChatProps {
   heightClass?: string;
   compact?: boolean;
   fillHeight?: boolean;
+  embedded?: boolean;
 }
 
 function formatTime(timestamp: number): string {
@@ -31,6 +32,7 @@ export const LobbyChat = memo(function LobbyChat({
   heightClass = 'h-[360px] sm:h-[420px]',
   compact = false,
   fillHeight = false,
+  embedded = false,
 }: LobbyChatProps) {
   const [text, setText] = useState('');
   const feedRef = useRef<HTMLDivElement | null>(null);
@@ -55,39 +57,45 @@ export const LobbyChat = memo(function LobbyChat({
 
   return (
     <div
-      className={`bg-slate-900/75 backdrop-blur-md rounded-2xl shadow-2xl border border-white/10 flex flex-col overflow-hidden ${
-        fillHeight ? 'h-full min-h-0' : ''
-      }`}
+      className={
+        embedded
+          ? `flex flex-col overflow-hidden ${fillHeight ? 'flex-1 h-full min-h-0' : ''}`
+          : `bg-slate-900/75 backdrop-blur-md rounded-2xl shadow-2xl border border-white/10 flex flex-col overflow-hidden ${
+              fillHeight ? 'h-full min-h-0' : ''
+            }`
+      }
     >
-      {/* Header */}
-      <div
-        className={`${
-          compact ? 'px-3 py-2' : 'px-4 py-3'
-        } border-b border-white/10 flex items-center justify-between bg-slate-950/45 shrink-0`}
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          <div
-            className={`${
-              compact ? 'w-7 h-7 rounded-lg' : 'w-8 h-8 rounded-xl'
-            } bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 flex items-center justify-center shrink-0`}
-          >
-            <MessageCircle className="w-4 h-4" />
+      {/* Header (ẩn khi nhúng bên trong card có sẵn tab header) */}
+      {!embedded && (
+        <div
+          className={`${
+            compact ? 'px-3 py-2' : 'px-4 py-3'
+          } border-b border-white/10 flex items-center justify-between bg-slate-950/45 shrink-0`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <div
+              className={`${
+                compact ? 'w-7 h-7 rounded-lg' : 'w-8 h-8 rounded-xl'
+              } bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 flex items-center justify-center shrink-0`}
+            >
+              <MessageCircle className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-xs sm:text-sm font-extrabold text-white truncate">
+                {title}
+              </h3>
+              {!compact && (
+                <p className="text-[11px] text-slate-400">
+                  Trao đổi trực tiếp với mọi người trong phòng
+                </p>
+              )}
+            </div>
           </div>
-          <div className="min-w-0">
-            <h3 className="text-xs sm:text-sm font-extrabold text-white truncate">
-              {title}
-            </h3>
-            {!compact && (
-              <p className="text-[11px] text-slate-400">
-                Trao đổi trực tiếp với mọi người trong phòng
-              </p>
-            )}
-          </div>
+          <span className="text-xs font-mono-pin font-bold text-slate-300 bg-white/10 border border-white/10 px-2 py-0.5 rounded-full shrink-0">
+            {messages.length}
+          </span>
         </div>
-        <span className="text-xs font-mono-pin font-bold text-slate-300 bg-white/10 border border-white/10 px-2 py-0.5 rounded-full shrink-0">
-          {messages.length}
-        </span>
-      </div>
+      )}
 
       {/* Messages Feed */}
       <div

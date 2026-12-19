@@ -38,16 +38,16 @@ export interface TileLandingRipple {
 
 export const EMPTY_TILE_TOKENS: readonly TileTokenItem[] = Object.freeze([]);
 
-// Dải màu gradient rực rỡ độ tương phản cao trên nền tối #1E293B
+// Dải màu nhóm đất chuẩn Monopoly rực rỡ, tương phản cao trên nền thẻ sáng #F8FAFC
 const COLOR_GROUP_GRADIENT: Record<PropertyColorGroup, string> = {
-  brown: 'linear-gradient(135deg, #d97706 0%, #92400e 100%)',
+  brown: 'linear-gradient(135deg, #b45309 0%, #78350f 100%)',
   light_blue: 'linear-gradient(135deg, #38bdf8 0%, #0284c7 100%)',
   pink: 'linear-gradient(135deg, #f472b6 0%, #db2777 100%)',
   orange: 'linear-gradient(135deg, #fb923c 0%, #ea580c 100%)',
-  red: 'linear-gradient(135deg, #f87171 0%, #dc2626 100%)',
-  yellow: 'linear-gradient(135deg, #facc15 0%, #ca8a04 100%)',
-  green: 'linear-gradient(135deg, #34d399 0%, #059669 100%)',
-  dark_blue: 'linear-gradient(135deg, #60a5fa 0%, #2563eb 100%)',
+  red: 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)',
+  yellow: 'linear-gradient(135deg, #facc15 0%, #eab308 100%)',
+  green: 'linear-gradient(135deg, #22c55e 0%, #15803d 100%)',
+  dark_blue: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
 };
 
 export function getTileGridPosition(tileId: number): {
@@ -65,62 +65,67 @@ export function getTileGridPosition(tileId: number): {
   return { row: tileId - 30 + 1, col: 11, side: 'right' };
 }
 
-/** Biểu tượng vector sắc nét thay thế hoàn toàn Emoji hệ điều hành trên ô thường */
+/** Biểu tượng vector sắc nét đậm màu trên nền thẻ sáng #F8FAFC */
 function NonCornerVectorIcon({ tile }: { tile: BoardTile }) {
-  const iconCls = 'w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 xl:w-4 xl:h-4 shrink-0';
+  const iconCls = 'w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 xl:w-4 xl:h-4 shrink-0 stroke-[2.3]';
   switch (tile.type) {
     case 'station':
-      return <Bus className={`${iconCls} text-sky-300`} />;
+      return <Bus className={`${iconCls} text-slate-700`} />;
     case 'utility':
       return tile.utilityKind === 'electric' ? (
-        <Zap className={`${iconCls} text-amber-400`} />
+        <Zap className={`${iconCls} text-amber-600`} />
       ) : (
-        <Droplets className={`${iconCls} text-cyan-400`} />
+        <Droplets className={`${iconCls} text-sky-600`} />
       );
     case 'chance':
-      return <HelpCircle className={`${iconCls} text-amber-400`} />;
+      return <HelpCircle className={`${iconCls} text-orange-600`} />;
     case 'community_chest':
-      return <Gift className={`${iconCls} text-sky-400`} />;
+      return <Gift className={`${iconCls} text-blue-600`} />;
     case 'tax':
-      return <Receipt className={`${iconCls} text-rose-400`} />;
+      return <Receipt className={`${iconCls} text-rose-600`} />;
     default:
       return null;
   }
 }
 
-/** 4 ô góc thiết kế vector sắc nét đồng bộ Modern Dark Mode */
+/** 4 ô góc chuẩn Monopoly cỡ lớn (1.45fr) sắc nét trên nền thẻ sáng */
 function CornerVectorArtwork({ tile }: { tile: BoardTile }) {
   if (tile.type === 'go') {
     return (
-      <div className="w-full h-full flex flex-col items-center justify-between py-[2px] sm:py-1 px-0.5 select-none">
-        <span className="text-[4.5px] sm:text-[7px] xl:text-[8px] font-extrabold font-mono-pin text-emerald-300 bg-emerald-500/20 border border-emerald-400/40 rounded-full px-1 sm:px-1.5 py-[0.5px] leading-none">
+      <div className="w-full h-full flex flex-col items-center justify-start gap-0.5 sm:gap-1 pt-[3px] sm:pt-1.5 px-1 select-none">
+        <span className="text-[5px] sm:text-[8px] xl:text-[9px] font-black font-mono-pin text-emerald-800 bg-emerald-100 border border-emerald-400/80 rounded-full px-1 sm:px-2 py-[0.5px] leading-tight shadow-sm">
           +200tr
         </span>
-        <div className="flex flex-col items-center justify-center gap-0.5 leading-none">
-          <div className="w-4 h-4 sm:w-7 sm:h-7 rounded-lg bg-gradient-to-br from-emerald-400 to-teal-600 shadow-[0_0_12px_rgba(16,185,129,0.5)] flex items-center justify-center text-slate-950">
-            <ArrowBigLeft className="w-3 h-3 sm:w-[18px] sm:h-[18px] fill-current" />
+        <div className="flex flex-col items-center justify-center gap-0.5 leading-none mt-[1px]">
+          <div className="w-4 h-4 sm:w-7 sm:h-7 xl:w-8 xl:h-8 rounded-lg sm:rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 border-b-2 border-emerald-800 shadow-md flex items-center justify-center text-white">
+            <ArrowBigLeft className="w-3 h-3 sm:w-4 sm:h-4 fill-current" />
           </div>
-          <span className="text-[5.5px] sm:text-[8.5px] xl:text-[9.5px] font-black tracking-tight text-emerald-300 leading-none">
+          <span className="text-[5.5px] sm:text-[9px] xl:text-[10px] font-black tracking-tight text-slate-900 leading-none">
             BẮT ĐẦU
           </span>
         </div>
-        <span className="text-[4px] sm:text-[6.5px] font-bold text-slate-400 leading-none">
-          LƯƠNG
-        </span>
       </div>
     );
   }
 
   if (tile.type === 'jail') {
     return (
-      <div className="w-full h-full relative flex flex-col justify-end items-start p-[2px] sm:p-1 select-none">
-        <div className="absolute top-[2px] right-[2px] sm:top-1 sm:right-1 w-[64%] h-[64%] rounded-[4px] sm:rounded-lg bg-gradient-to-br from-amber-500/30 to-orange-600/30 border border-amber-400/50 flex flex-col items-center justify-center gap-0.5 overflow-hidden">
-          <Lock className="w-2.5 h-2.5 sm:w-4 sm:h-4 text-amber-300" />
-          <span className="text-[4.5px] sm:text-[7px] font-black text-amber-200 leading-none">
+      <div className="w-full h-full relative flex flex-col justify-end items-start p-[3px] sm:p-1.5 select-none">
+        <div className="absolute top-[2px] right-[2px] sm:top-1 sm:right-1 w-[66%] h-[66%] rounded-[5px] sm:rounded-lg bg-gradient-to-br from-amber-500 to-orange-600 border border-orange-800/70 shadow-inner flex flex-col items-center justify-center gap-0.5 overflow-hidden">
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 opacity-20 pointer-events-none"
+            style={{
+              backgroundImage:
+                'repeating-linear-gradient(90deg, #0f172a 0px, #0f172a 1.5px, transparent 1.5px, transparent 7px)',
+            }}
+          />
+          <Lock className="relative z-10 w-2.5 h-2.5 sm:w-4 sm:h-4 xl:w-5 xl:h-5 text-white drop-shadow" />
+          <span className="relative z-10 text-[4.5px] sm:text-[7.5px] xl:text-[8.5px] font-black text-white leading-none drop-shadow-sm">
             NHÀ TÙ
           </span>
         </div>
-        <span className="text-[4.2px] sm:text-[6.5px] font-extrabold uppercase text-slate-400 tracking-tight leading-none">
+        <span className="text-[4.5px] sm:text-[7px] xl:text-[8px] font-black uppercase text-slate-600 tracking-tight leading-none">
           THĂM TÙ
         </span>
       </div>
@@ -129,14 +134,14 @@ function CornerVectorArtwork({ tile }: { tile: BoardTile }) {
 
   if (tile.type === 'free_parking') {
     return (
-      <div className="w-full h-full flex flex-col items-center justify-center gap-[2px] sm:gap-1 p-0.5 select-none">
-        <div className="w-4 h-4 sm:w-7 sm:h-7 rounded-lg bg-gradient-to-br from-sky-400 to-indigo-600 shadow-[0_0_12px_rgba(56,189,248,0.45)] flex items-center justify-center text-white">
-          <CircleParking className="w-3 h-3 sm:w-[18px] sm:h-[18px]" />
+      <div className="w-full h-full flex flex-col items-center justify-center gap-[2px] sm:gap-1 p-1 select-none">
+        <div className="w-4 h-4 sm:w-8 sm:h-8 xl:w-9 xl:h-9 rounded-lg sm:rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 border-b-2 border-blue-800 shadow-md flex items-center justify-center text-white">
+          <CircleParking className="w-3 h-3 sm:w-5 sm:h-5" />
         </div>
-        <span className="text-[5.5px] sm:text-[8px] xl:text-[9px] font-black text-sky-300 leading-none">
+        <span className="text-[5.5px] sm:text-[9px] xl:text-[10px] font-black text-slate-900 leading-none">
           ĐỖ XE
         </span>
-        <span className="text-[4px] sm:text-[6.5px] font-bold uppercase text-slate-400 leading-none">
+        <span className="text-[4.5px] sm:text-[7px] xl:text-[8px] font-extrabold uppercase text-sky-700 leading-none">
           MIỄN PHÍ
         </span>
       </div>
@@ -145,14 +150,14 @@ function CornerVectorArtwork({ tile }: { tile: BoardTile }) {
 
   // go_to_jail
   return (
-    <div className="w-full h-full flex flex-col items-center justify-center gap-[2px] sm:gap-1 p-0.5 select-none">
-      <div className="w-4 h-4 sm:w-7 sm:h-7 rounded-lg bg-gradient-to-br from-rose-500 to-red-700 shadow-[0_0_12px_rgba(244,63,94,0.5)] flex items-center justify-center text-white">
-        <Siren className="w-3 h-3 sm:w-[18px] sm:h-[18px]" />
+    <div className="w-full h-full flex flex-col items-center justify-center gap-[2px] sm:gap-1 p-1 select-none">
+      <div className="w-4 h-4 sm:w-8 sm:h-8 xl:w-9 xl:h-9 rounded-lg sm:rounded-xl bg-gradient-to-br from-rose-500 to-red-600 border-b-2 border-red-800 shadow-md flex items-center justify-center text-white">
+        <Siren className="w-3 h-3 sm:w-5 sm:h-5" />
       </div>
-      <span className="text-[5.5px] sm:text-[8px] xl:text-[9px] font-black text-rose-300 leading-none">
+      <span className="text-[5.5px] sm:text-[9px] xl:text-[10px] font-black text-rose-700 leading-none">
         VÀO TÙ
       </span>
-      <span className="text-[4px] sm:text-[6.5px] font-bold uppercase text-slate-400 leading-none">
+      <span className="text-[4.5px] sm:text-[7px] xl:text-[8px] font-extrabold uppercase text-slate-600 leading-none">
         ĐI THẲNG
       </span>
     </div>
@@ -247,41 +252,42 @@ export const BoardTileCell = memo(function BoardTileCell({
 
   const isVerticalBar = side === 'left' || side === 'right';
   const hasTokens = playersHere.length > 0;
+  const isCrowded = playersHere.length >= 3;
 
   const barPositionClass =
     side === 'bottom'
-      ? 'top-0 inset-x-0 h-[6px] sm:h-[10px] xl:h-[12px] flex-row'
+      ? 'top-0 inset-x-0 h-[7px] sm:h-[11px] xl:h-[13px] flex-row border-b border-slate-900/20'
       : side === 'top'
-        ? 'bottom-0 inset-x-0 h-[6px] sm:h-[10px] xl:h-[12px] flex-row'
+        ? 'bottom-0 inset-x-0 h-[7px] sm:h-[11px] xl:h-[13px] flex-row border-t border-slate-900/20'
         : side === 'left'
-          ? 'right-0 inset-y-0 w-[6px] sm:w-[10px] xl:w-[12px] flex-col'
-          : 'left-0 inset-y-0 w-[6px] sm:w-[10px] xl:w-[12px] flex-col';
+          ? 'right-0 inset-y-0 w-[7px] sm:w-[11px] xl:w-[13px] flex-col border-l border-slate-900/20'
+          : 'left-0 inset-y-0 w-[7px] sm:w-[11px] xl:w-[13px] flex-col border-r border-slate-900/20';
 
   const contentPaddingClass = colorGradient
     ? side === 'bottom'
-      ? 'pt-[7px] sm:pt-[11px] xl:pt-[13px]'
+      ? 'pt-[8px] sm:pt-[12px] xl:pt-[14px]'
       : side === 'top'
-        ? 'pb-[7px] sm:pb-[11px] xl:pb-[13px]'
+        ? 'pb-[8px] sm:pb-[12px] xl:pb-[14px]'
         : side === 'left'
-          ? 'pr-[7px] sm:pr-[11px] xl:pr-[13px]'
-          : 'pl-[7px] sm:pl-[11px] xl:pl-[13px]'
+          ? 'pr-[8px] sm:pr-[12px] xl:pr-[14px]'
+          : 'pl-[8px] sm:pl-[12px] xl:pl-[14px]'
     : '';
 
-  // Dải viền chủ sở hữu nằm dọc mép ngoài ô (đối diện dải màu nhóm đất)
+  // Dải viền chủ sở hữu dọc mép ngoài ô (dễ nhận biết ngay khu đất của ai)
   const ownerAccentBarClass =
     side === 'top'
-      ? 'top-0 inset-x-0 h-[2.5px] sm:h-[3px]'
+      ? 'top-0 inset-x-0 h-[3px] sm:h-[4px]'
       : side === 'left'
-        ? 'left-0 inset-y-0 w-[2.5px] sm:w-[3px]'
+        ? 'left-0 inset-y-0 w-[3px] sm:w-[4px]'
         : side === 'right'
-          ? 'right-0 inset-y-0 w-[2.5px] sm:w-[3px]'
-          : 'bottom-0 inset-x-0 h-[2.5px] sm:h-[3px]';
+          ? 'right-0 inset-y-0 w-[3px] sm:w-[4px]'
+          : 'bottom-0 inset-x-0 h-[3px] sm:h-[4px]';
 
-  // Góc neo quân cờ gọn gàng: KHÔNG BAO GIỜ che tên địa danh ở giữa ô
+  // Neo nhóm pin quân cờ gọn gàng ở góc ô, tự xếp lưới khi đông người, không che tên đất
   const tokenDockClass = isCorner
     ? tile.type === 'jail'
-      ? 'top-[2px] left-[2px] flex-col items-start'
-      : 'bottom-[2px] left-[2px] flex-row items-end'
+      ? 'top-[3px] left-[3px] flex-col items-start'
+      : 'bottom-[3px] left-[3px] flex-row items-end'
     : side === 'top'
       ? 'top-[2px] right-[2px] flex-row-reverse items-start'
       : side === 'left'
@@ -290,16 +296,17 @@ export const BoardTileCell = memo(function BoardTileCell({
           ? 'top-[2px] right-[2px] flex-row-reverse items-start'
           : 'bottom-[2px] right-[2px] flex-row-reverse items-end';
 
-  // Viền và nền mờ theo đúng màu chủ sở hữu
+  // Đổ viền chủ sở hữu rõ nét trên nền thẻ sáng
   const tileStyle: CSSProperties = {
     gridRow: row,
     gridColumn: col,
     ...(ownerColor
       ? {
-          borderColor: `${ownerColor}cc`,
+          borderColor: ownerColor,
+          borderBottomColor: ownerColor,
           boxShadow: isMortgaged
-            ? `inset 0 0 0 1px ${ownerColor}88`
-            : `inset 0 0 0 1px ${ownerColor}b5, 0 0 12px ${ownerColor}40`,
+            ? `inset 0 0 0 1px ${ownerColor}99`
+            : `inset 0 0 0 1px ${ownerColor}aa, 0 2px 10px ${ownerColor}45`,
         }
       : {}),
   };
@@ -313,28 +320,27 @@ export const BoardTileCell = memo(function BoardTileCell({
       data-testid={`board-tile-${tile.id}`}
       onClick={() => onSelectTile(tile.id)}
       style={tileStyle}
-      className={`relative flex flex-col justify-between items-center overflow-visible rounded-[4px] sm:rounded-[6px] border text-center transition-transform duration-150 hover:z-30 hover:scale-[1.06] hover:border-indigo-400/80 hover:shadow-xl cursor-pointer ${
+      className={`relative flex flex-col justify-between items-center overflow-visible rounded-[4px] sm:rounded-[6px] border border-b-2 text-center transition-transform duration-150 hover:z-30 hover:scale-[1.06] hover:border-emerald-500 hover:shadow-xl cursor-pointer ${
         isCorner
-          ? 'tile-corner-dark'
+          ? 'tile-corner-bright'
           : isMortgaged
-            ? 'bg-slate-900/95 border-rose-500/70'
-            : 'tile-dark-card'
+            ? 'bg-slate-200 border-rose-500 border-b-rose-600'
+            : 'tile-bright-card'
       } ${
         isHighlighted
-          ? 'ring-2 ring-indigo-400 shadow-[0_0_18px_rgba(129,140,248,0.75)]'
+          ? 'ring-2 ring-amber-400 shadow-[0_0_20px_rgba(251,191,36,0.8)]'
           : ''
       } ${hasHighZ ? 'z-20' : ownerColor ? 'z-[5]' : 'z-0'}`}
       title={`#${tile.id} ${tile.name}${ownerName ? ` (Chủ: ${ownerName})` : ''}${isMortgaged ? ' [ĐÃ THẾ CHẤP]' : ''}`}
     >
-      {/* Lớp cắt trong bo góc cho nền mờ chủ sở hữu, dải màu nhóm & băng rôn thế chấp */}
+      {/* Lớp bên trong bo góc: ánh màu chủ sở hữu, dải nhóm màu, nhà/khách sạn, băng rôn thế chấp */}
       <div className="absolute inset-0 overflow-hidden rounded-[inherit] pointer-events-none">
-        {/* Nền mờ phủ nhẹ theo màu chủ sở hữu để nhận diện cực rõ */}
         {ownerColor && !isMortgaged && (
           <>
             <div
               className="absolute inset-0"
               style={{
-                background: `linear-gradient(180deg, ${ownerColor}26 0%, ${ownerColor}14 55%, ${ownerColor}38 100%)`,
+                background: `linear-gradient(180deg, ${ownerColor}12 0%, ${ownerColor}18 60%, ${ownerColor}2e 100%)`,
               }}
             />
             <div
@@ -342,22 +348,21 @@ export const BoardTileCell = memo(function BoardTileCell({
               className={`absolute ${ownerAccentBarClass}`}
               style={{
                 backgroundColor: ownerColor,
-                boxShadow: `0 0 8px ${ownerColor}`,
               }}
             />
           </>
         )}
 
-        {/* Dải màu nhóm đất gradient rực rỡ + Nhà / Khách sạn */}
+        {/* Dải màu nhóm đất rực rỡ + Nhà xanh / Khách sạn đỏ */}
         {colorGradient && (
           <div
-            className={`absolute ${barPositionClass} flex items-center justify-center gap-[1px] sm:gap-[2px] px-[1px]`}
+            className={`absolute ${barPositionClass} flex items-center justify-center gap-[1.5px] sm:gap-[2px] px-[1px]`}
             style={{ background: colorGradient }}
           >
             {houses === 5 ? (
               <span
                 data-testid={`hotel-${tile.id}`}
-                className="w-2 h-2 sm:w-3 sm:h-3 xl:w-3.5 xl:h-3.5 rounded-[2px] bg-rose-600 border border-white/95 shadow-[0_0_6px_rgba(244,63,94,0.9)] flex items-center justify-center text-[5px] sm:text-[7.5px] font-black text-white leading-none"
+                className="w-2 h-2 sm:w-3 sm:h-3 xl:w-3.5 xl:h-3.5 rounded-[2px] bg-rose-600 border border-white shadow-sm flex items-center justify-center text-[5px] sm:text-[7.5px] font-black text-white leading-none"
                 title="Khách sạn"
               >
                 H
@@ -371,7 +376,7 @@ export const BoardTileCell = memo(function BoardTileCell({
                     isVerticalBar
                       ? 'w-1 h-1 sm:w-2 sm:h-1.5 xl:w-2.5 xl:h-2'
                       : 'w-1 h-1 sm:w-1.5 sm:h-2 xl:w-2 xl:h-2.5'
-                  } rounded-[1.5px] bg-emerald-400 border border-white/95 shadow-sm`}
+                  } rounded-[1.5px] bg-emerald-400 border border-white shadow-sm`}
                   title={`${houses} nhà`}
                 />
               ))
@@ -379,43 +384,43 @@ export const BoardTileCell = memo(function BoardTileCell({
           </div>
         )}
 
-        {/* Trạng thái thế chấp: tối nhẹ + băng rôn chéo THẾ CHẤP */}
+        {/* Băng rôn chéo THẾ CHẤP */}
         {isMortgaged && (
           <div
             data-testid={`mortgaged-badge-${tile.id}`}
-            className="absolute inset-0 bg-slate-950/55 z-20 flex items-center justify-center"
+            className="absolute inset-0 bg-slate-900/30 z-20 flex items-center justify-center"
           >
-            <span className="w-[145%] text-center -rotate-[22deg] bg-rose-600/95 text-white border-y border-rose-300/60 text-[4.5px] sm:text-[7px] font-black uppercase tracking-wider py-[1px] sm:py-[2px] shadow">
+            <span className="w-[145%] text-center -rotate-[22deg] bg-rose-600 text-white border-y border-rose-200/80 text-[4.5px] sm:text-[7px] font-black uppercase tracking-wider py-[1px] sm:py-[2px] shadow">
               THẾ CHẤP
             </span>
           </div>
         )}
       </div>
 
-      {/* Nội dung ô đất hoặc 4 ô góc vector */}
+      {/* Nội dung 4 ô góc hoặc 36 ô thường với chữ đen đậm #0F172A đọc nét căng */}
       {isCorner ? (
         <div className="relative z-10 w-full h-full">
           <CornerVectorArtwork tile={tile} />
         </div>
       ) : (
         <div
-          className={`relative z-10 w-full h-full flex flex-col items-center justify-between px-[2px] py-[1.5px] sm:px-1 sm:py-[2.5px] ${contentPaddingClass} ${
-            isMortgaged ? 'opacity-50' : ''
+          className={`relative z-10 w-full h-full flex flex-col items-center justify-between px-[2px] py-[2px] sm:px-1 sm:py-[3.5px] ${contentPaddingClass} ${
+            isMortgaged ? 'opacity-45' : ''
           }`}
         >
           <div className="flex-1 flex flex-col items-center justify-center gap-[1px] sm:gap-[2px] w-full min-h-0">
             <NonCornerVectorIcon tile={tile} />
-            <span className="text-[5.2px] sm:text-[7.5px] xl:text-[8.5px] font-bold text-slate-100 leading-[1.08] tracking-[-0.015em] break-words w-full">
+            <span className="text-[5.5px] sm:text-[8.5px] xl:text-[9.5px] font-extrabold text-[#0F172A] leading-[1.06] tracking-[-0.02em] break-words w-full">
               {tile.shortName}
             </span>
           </div>
 
           {priceLabel && (
             <span
-              className={`text-[4.8px] sm:text-[7px] xl:text-[8px] font-extrabold leading-none font-mono-pin ${
+              className={`text-[5px] sm:text-[8px] xl:text-[8.5px] font-black leading-none font-mono-pin ${
                 hasTokens && side === 'bottom' ? 'self-start pl-[1px]' : ''
               } ${
-                tile.type === 'tax' ? 'text-rose-400' : 'text-emerald-300'
+                tile.type === 'tax' ? 'text-rose-700' : 'text-emerald-700'
               }`}
             >
               {priceLabel}
@@ -437,10 +442,10 @@ export const BoardTileCell = memo(function BoardTileCell({
         />
       )}
 
-      {/* Quân cờ huy hiệu tròn nhỏ gọn đặt ở góc ô — TUYỆT ĐỐI không che tên đất & giá tiền */}
+      {/* Quân cờ dạng pin tròn có bóng đổ nổi bật, tự động thu gọn khi đông người */}
       {hasTokens && (
         <div
-          className={`absolute ${tokenDockClass} flex flex-wrap gap-[1.5px] max-w-[92%] pointer-events-none z-20`}
+          className={`absolute ${tokenDockClass} flex flex-wrap gap-[2px] max-w-[92%] pointer-events-none z-20`}
         >
           {playersHere.map((p) => {
             const token = getTokenOption(p.tokenId);
@@ -454,14 +459,22 @@ export const BoardTileCell = memo(function BoardTileCell({
               <span
                 key={hopKey}
                 data-testid={`token-${p.id}`}
-                className={`token-piece token-pedestal-3d will-change-transform w-3 h-3 sm:w-[16px] sm:h-[16px] xl:w-[18px] xl:h-[18px] rounded-full flex items-center justify-center text-white border border-white/95 ${
-                  p.isMoving ? 'animate-token-hop' : ''
-                } ${p.isTurnPlayer ? 'token-active-glow' : ''}`}
+                className={`token-piece token-pin-3d will-change-transform rounded-full flex items-center justify-center text-white border-[1.5px] border-white ring-1 ring-slate-900/35 ${
+                  isCrowded
+                    ? 'w-2.5 h-2.5 sm:w-[14px] sm:h-[14px] xl:w-[16px] xl:h-[16px]'
+                    : 'w-3 h-3 sm:w-[18px] sm:h-[18px] xl:w-[20px] xl:h-[20px]'
+                } ${p.isMoving ? 'animate-token-hop' : ''} ${
+                  p.isTurnPlayer ? 'token-active-glow' : ''
+                }`}
                 style={tokenStyle}
               >
                 <TokenVectorIcon
                   tokenId={p.tokenId}
-                  className="w-2 h-2 sm:w-2.5 sm:h-2.5 xl:w-3 xl:h-3 stroke-[2.5]"
+                  className={
+                    isCrowded
+                      ? 'w-1.5 h-1.5 sm:w-2 sm:h-2 xl:w-2.5 xl:h-2.5 stroke-[2.6]'
+                      : 'w-2 h-2 sm:w-2.5 sm:h-2.5 xl:w-3 xl:h-3 stroke-[2.6]'
+                  }
                 />
               </span>
             );
@@ -477,8 +490,8 @@ export const BoardTileCell = memo(function BoardTileCell({
           aria-hidden="true"
           className={`animate-money-float pointer-events-none absolute left-1/2 top-0 z-40 whitespace-nowrap font-mono-pin text-[10px] sm:text-xs font-black px-1.5 py-0.5 rounded-full border shadow-lg ${
             floatingDelta.amount >= 0
-              ? 'bg-emerald-500/95 text-slate-950 border-emerald-200 shadow-emerald-500/40'
-              : 'bg-rose-600/95 text-white border-rose-300 shadow-rose-500/40'
+              ? 'bg-emerald-500 text-slate-950 border-emerald-200 shadow-emerald-500/40'
+              : 'bg-rose-600 text-white border-rose-300 shadow-rose-500/40'
           }`}
         >
           {floatingDelta.amount >= 0

@@ -20,6 +20,8 @@ interface GameLogPanelProps {
   logs: GameLogEntry[];
   variant?: 'center' | 'card';
   heightClass?: string;
+  embedded?: boolean;
+  fillHeight?: boolean;
 }
 
 function LogTypeIcon({ type }: { type: GameLogType }) {
@@ -112,6 +114,8 @@ export const GameLogPanel = memo(function GameLogPanel({
   logs,
   variant = 'center',
   heightClass = 'h-32',
+  embedded = false,
+  fillHeight = false,
 }: GameLogPanelProps) {
   const feedRef = useRef<HTMLDivElement | null>(null);
 
@@ -163,41 +167,60 @@ export const GameLogPanel = memo(function GameLogPanel({
   }
 
   return (
-    <div className="bg-slate-900/75 backdrop-blur-md rounded-2xl shadow-2xl border border-white/10 overflow-hidden flex flex-col">
-      <div className="px-4 py-3 border-b border-white/10 bg-slate-950/45 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 flex items-center justify-center">
-            <ScrollText className="w-4 h-4" />
+    <div
+      className={
+        embedded
+          ? `flex flex-col overflow-hidden ${fillHeight ? 'flex-1 h-full min-h-0' : ''}`
+          : `bg-slate-900/75 backdrop-blur-md rounded-2xl shadow-2xl border border-white/10 overflow-hidden flex flex-col ${
+              fillHeight ? 'h-full min-h-0' : ''
+            }`
+      }
+    >
+      {!embedded && (
+        <div className="px-4 py-3 border-b border-white/10 bg-slate-950/45 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-xl bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 flex items-center justify-center">
+              <ScrollText className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-extrabold text-white">Lịch sử ván đấu</h3>
+              <p className="text-[11px] text-slate-400">Đồng bộ thời gian thực</p>
+            </div>
           </div>
-          <div>
-            <h3 className="text-sm font-extrabold text-white">Lịch sử ván đấu</h3>
-            <p className="text-[11px] text-slate-400">Đồng bộ thời gian thực</p>
-          </div>
+          <span className="text-xs font-mono-pin font-bold text-slate-300 bg-white/10 border border-white/10 px-2.5 py-0.5 rounded-full">
+            {logs.length}
+          </span>
         </div>
-        <span className="text-xs font-mono-pin font-bold text-slate-300 bg-white/10 border border-white/10 px-2.5 py-0.5 rounded-full">
-          {logs.length}
-        </span>
-      </div>
+      )}
 
       <div
         ref={feedRef}
-        className={`${heightClass} overflow-y-auto overscroll-contain touch-scroll custom-scrollbar p-3 space-y-1.5 bg-slate-950/35`}
+        data-testid="game-log-feed"
+        className={`${
+          fillHeight ? 'flex-1 min-h-0' : heightClass
+        } overflow-y-auto overscroll-contain touch-scroll custom-scrollbar p-2.5 space-y-1.5 bg-slate-950/35`}
       >
-        {logs.map((entry) => {
-          const tone = getLogTone(entry.type);
-          return (
-            <div
-              key={entry.id}
-              className={`flex items-start gap-2 rounded-xl border px-2.5 py-1.5 text-xs leading-snug ${tone.card}`}
-            >
-              <LogTypeIcon type={entry.type} />
-              <span className="flex-1">{entry.text}</span>
-              <span className="shrink-0 text-[10px] opacity-60 font-mono-pin">
-                {formatTime(entry.timestamp)}
-              </span>
-            </div>
-          );
-        })}
+        {logs.length === 0 ? (
+          <div className="h-full flex items-center justify-center text-xs text-slate-500">
+            Chưa có diễn biến nào.
+          </div>
+        ) : (
+          logs.map((entry) => {
+            const tone = getLogTone(entry.type);
+            return (
+              <div
+                key={entry.id}
+                className={`flex items-start gap-2 rounded-xl border px-2.5 py-1.5 text-xs leading-snug ${tone.card}`}
+              >
+                <LogTypeIcon type={entry.type} />
+                <span className="flex-1">{entry.text}</span>
+                <span className="shrink-0 text-[10px] opacity-60 font-mono-pin">
+                  {formatTime(entry.timestamp)}
+                </span>
+              </div>
+            );
+          })
+        )}
       </div>
     </div>
   );

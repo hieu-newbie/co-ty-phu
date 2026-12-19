@@ -42,8 +42,8 @@ function DieFace({ value, compact }: { value: number; compact: boolean }) {
 
   return (
     <div
-      className={`dice-face rounded-[8px] sm:rounded-[10px] grid grid-cols-3 grid-rows-3 place-items-center ${
-        compact ? 'p-1 gap-[1px]' : 'p-1.5 sm:p-2 gap-[1.5px]'
+      className={`dice-face rounded-[10px] sm:rounded-[12px] grid grid-cols-3 grid-rows-3 place-items-center ${
+        compact ? 'p-1.5 gap-[1px]' : 'p-2 sm:p-2.5 gap-[2px]'
       }`}
     >
       {Array.from({ length: 9 }).map((_, idx) => {
@@ -55,16 +55,16 @@ function DieFace({ value, compact }: { value: number; compact: boolean }) {
             className={`rounded-full ${
               isBigCenterAce
                 ? compact
-                  ? 'w-2.5 h-2.5'
-                  : 'w-3 h-3 sm:w-3.5 sm:h-3.5'
+                  ? 'w-3 h-3'
+                  : 'w-3.5 h-3.5 sm:w-4 sm:h-4'
                 : compact
                   ? 'w-1.5 h-1.5'
-                  : 'w-1.5 h-1.5 sm:w-2 sm:h-2'
+                  : 'w-2 h-2 sm:w-2.5 sm:h-2.5'
             } ${
               visible
                 ? isRedFace
-                  ? 'bg-gradient-to-br from-rose-500 to-red-700 shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)]'
-                  : 'bg-gradient-to-br from-slate-700 to-slate-950 shadow-[inset_0_1px_2px_rgba(0,0,0,0.65)]'
+                  ? 'dice-pip-red'
+                  : 'dice-pip-dark'
                 : 'opacity-0'
             }`}
           />
@@ -147,18 +147,18 @@ export const DiceDisplay = memo(function DiceDisplay({
 
       {!isRolling && total !== null && (
         <div className="flex flex-col items-start pl-1">
-          <span className="text-[9px] sm:text-[10px] uppercase tracking-widest text-slate-400 font-bold">
+          <span className="text-[9px] sm:text-[10px] uppercase tracking-widest text-emerald-200/75 font-bold">
             Tổng
           </span>
           <div className="flex items-center gap-1.5">
             <span
               data-testid="dice-total"
-              className="font-mono-pin text-lg sm:text-2xl font-black text-white leading-none drop-shadow-[0_0_10px_rgba(99,102,241,0.6)]"
+              className="font-mono-pin text-xl sm:text-3xl font-black text-white leading-none drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]"
             >
               {total}
             </span>
             {lastDice?.isDouble && (
-              <span className="text-[9px] sm:text-[10px] font-black uppercase px-1.5 py-0.5 rounded-md bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 shadow-[0_0_12px_rgba(251,191,36,0.65)]">
+              <span className="text-[9px] sm:text-[10px] font-black uppercase px-1.5 py-0.5 rounded-md bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950 border-b-2 border-orange-800 shadow-md">
                 ĐÔI!
               </span>
             )}

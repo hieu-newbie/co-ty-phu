@@ -165,10 +165,12 @@ export function GameBoard({
   const [confirmBankrupt, setConfirmBankrupt] = useState(false);
   const [cardSheetDismissedId, setCardSheetDismissedId] = useState<string | null>(null);
 
-  // Điều hướng Bottom Navigation 4 tab cho Mobile (< lg)
+  // Điều hướng Bottom Navigation 4 tab cho Mobile (< lg) & 2 tab Chat | Nhật ký trên Desktop (lg+)
   const [mobileNav, setMobileNav] = useState<MobileNavTab>('board');
   const [mobileSocialSubTab, setMobileSocialSubTab] = useState<'log' | 'chat'>('chat');
+  const [desktopSocialTab, setDesktopSocialTab] = useState<'chat' | 'log'>('chat');
   const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [desktopUnreadChatCount, setDesktopUnreadChatCount] = useState(0);
 
   const [isRollingAnim, setIsRollingAnim] = useState(false);
   const [animPosition, setAnimPosition] = useState<{
@@ -242,7 +244,7 @@ export function GameBoard({
     floatingTimersRef.current.add(timer);
   }, [room.players]);
 
-  // Theo dõi tin nhắn chat mới để hiện chấm đỏ trên tab "Nhật ký & Chat" ở mobile
+  // Theo dõi tin nhắn chat mới để hiện chấm đỏ trên tab Chat ở Mobile & Desktop
   const lastSeenChatCountRef = useRef<number>(room.chatMessages.length);
   useEffect(() => {
     const currentLen = room.chatMessages.length;
@@ -251,19 +253,31 @@ export function GameBoard({
       const newFromOthers = added.filter(
         (m) => m.type === 'user' && m.senderId !== currentPlayerId
       );
-      if (newFromOthers.length > 0 && !(mobileNav === 'social' && mobileSocialSubTab === 'chat')) {
-        setUnreadChatCount((prev) => prev + newFromOthers.length);
+      if (newFromOthers.length > 0) {
+        if (!(mobileNav === 'social' && mobileSocialSubTab === 'chat')) {
+          setUnreadChatCount((prev) => prev + newFromOthers.length);
+        }
+        if (desktopSocialTab !== 'chat') {
+          setDesktopUnreadChatCount((prev) => prev + newFromOthers.length);
+        }
       }
     }
     lastSeenChatCountRef.current = currentLen;
-  }, [room.chatMessages, currentPlayerId, mobileNav, mobileSocialSubTab]);
+  }, [room.chatMessages, currentPlayerId, mobileNav, mobileSocialSubTab, desktopSocialTab]);
 
-  // Xóa chấm đỏ khi mở tab Nhật ký -> Chat
+  // Xóa chấm đỏ khi mở tab Chat trên Mobile
   useEffect(() => {
     if (mobileNav === 'social' && mobileSocialSubTab === 'chat') {
       setUnreadChatCount(0);
     }
   }, [mobileNav, mobileSocialSubTab]);
+
+  // Xóa chấm đỏ khi mở tab Chat trên Desktop
+  useEffect(() => {
+    if (desktopSocialTab === 'chat') {
+      setDesktopUnreadChatCount(0);
+    }
+  }, [desktopSocialTab]);
 
   useEffect(() => {
     if (game.turnPhase !== 'DEBT_RESOLUTION') {
@@ -272,11 +286,15 @@ export function GameBoard({
   }, [game.turnPhase]);
 
   // Hoạt ảnh bước nhảy từng ô + âm thanh bước đi Web Audio
-  const lastAnimatedMoveIdRef = useRef<string | null>(game.lastMove?.moveId ?? null);
+  // Chỉ phụ thuộc vào moveId (primitive) để các cập nhật state khác (mua đất, chat...) không hủy ngang vòng lặp di chuyển
+  const lastMoveRef = useRef(game.lastMove);
+  lastMoveRef.current = game.lastMove;
+  const lastMoveId = game.lastMove?.moveId ?? null;
+  const lastAnimatedMoveIdRef = useRef<string | null>(lastMoveId);
   useEffect(() => {
-    const move = game.lastMove;
-    if (!move || move.moveId === lastAnimatedMoveIdRef.current) return;
-    lastAnimatedMoveIdRef.current = move.moveId;
+    const move = lastMoveRef.current;
+    if (!move || !lastMoveId || lastMoveId === lastAnimatedMoveIdRef.current) return;
+    lastAnimatedMoveIdRef.current = lastMoveId;
 
     const totalSteps = Math.abs(move.steps);
     if (totalSteps === 0) {
@@ -285,12 +303,13 @@ export function GameBoard({
     }
 
     const direction = move.steps > 0 ? 1 : -1;
-    const stepDelay = Math.max(46, Math.min(88, Math.floor(600 / totalSteps)));
+    const stepDelay = Math.max(24, Math.min(84, Math.floor(560 / totalSteps)));
     let currentStep = 0;
+    let settleTimer: number | null = null;
 
     setAnimPosition({ playerId: move.playerId, tileId: move.from, stepTick: 0 });
 
-    const interval = setInterval(() => {
+    const interval = window.setInterval(() => {
       currentStep += 1;
       const nextPos =
         (((move.from + direction * currentStep) % GAME_CONFIG.BOARD_SIZE) +
@@ -301,10 +320,12 @@ export function GameBoard({
         tileId: nextPos,
         stepTick: currentStep,
       });
-      soundEngine.playStep(currentStep);
+      if (totalSteps <= 12 || currentStep % 2 === 1 || currentStep === totalSteps) {
+        soundEngine.playStep(currentStep);
+      }
 
       if (currentStep >= totalSteps) {
-        clearInterval(interval);
+        window.clearInterval(interval);
         const mover = playersRef.current.find((p) => p.id === move.playerId);
         const rippleId = `${move.moveId}-land`;
         setLandingRipple({
@@ -315,12 +336,16 @@ export function GameBoard({
         window.setTimeout(() => {
           setLandingRipple((curr) => (curr?.id === rippleId ? null : curr));
         }, 720);
-        setTimeout(() => setAnimPosition(null), 160);
+        settleTimer = window.setTimeout(() => setAnimPosition(null), 160);
       }
     }, stepDelay);
 
-    return () => clearInterval(interval);
-  }, [game.lastMove]);
+    return () => {
+      window.clearInterval(interval);
+      if (settleTimer !== null) window.clearTimeout(settleTimer);
+      setAnimPosition(null);
+    };
+  }, [lastMoveId]);
 
   // Hoạt ảnh lắc xúc xắc + âm thanh xúc xắc
   const lastRollIdRef = useRef<string | null>(game.lastDice?.rollId ?? null);
@@ -581,7 +606,7 @@ export function GameBoard({
                   data-testid="settle-debt-btn"
                   disabled={!isConnected}
                   onClick={actions.onSettleDebt}
-                  className="w-full min-h-[44px] py-2.5 px-3 rounded-xl font-extrabold text-xs sm:text-sm text-emerald-950 bg-gradient-to-r from-emerald-300 to-teal-300 hover:from-emerald-200 hover:to-teal-200 shadow transition inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full min-h-[46px] py-2.5 px-3 rounded-xl font-extrabold text-xs sm:text-sm text-emerald-950 bg-gradient-to-b from-emerald-300 to-emerald-400 hover:from-emerald-200 hover:to-emerald-300 border-b-4 border-emerald-700 active:border-b-0 active:translate-y-1 shadow-lg transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   Đã đủ tiền — Xác nhận trả nợ!
@@ -595,7 +620,7 @@ export function GameBoard({
                         ? setMobileNav('assets')
                         : setShowAssetManager(true)
                     }
-                    className="min-h-[44px] py-2 px-2.5 rounded-xl font-bold text-xs text-emerald-950 bg-amber-300 hover:bg-amber-200 transition inline-flex items-center justify-center gap-1 cursor-pointer"
+                    className="min-h-[44px] py-2 px-2.5 rounded-xl font-extrabold text-xs text-slate-950 bg-gradient-to-b from-amber-300 to-amber-400 hover:from-amber-200 hover:to-amber-300 border-b-4 border-amber-700 active:border-b-0 active:translate-y-1 transition-all inline-flex items-center justify-center gap-1 cursor-pointer shadow"
                   >
                     <Building2 className="w-4 h-4 shrink-0" />
                     Bán nhà / Thế chấp
@@ -604,7 +629,7 @@ export function GameBoard({
                     type="button"
                     disabled={!canOpenTrade}
                     onClick={() => openTradeWith()}
-                    className="min-h-[44px] py-2 px-2.5 rounded-xl font-bold text-xs text-white bg-cyan-600 hover:bg-cyan-500 disabled:opacity-45 transition inline-flex items-center justify-center gap-1 cursor-pointer"
+                    className="min-h-[44px] py-2 px-2.5 rounded-xl font-extrabold text-xs text-white bg-gradient-to-b from-cyan-500 to-sky-600 hover:from-cyan-400 hover:to-sky-500 border-b-4 border-sky-800 active:border-b-0 active:translate-y-1 disabled:opacity-45 transition-all inline-flex items-center justify-center gap-1 cursor-pointer shadow"
                   >
                     <Handshake className="w-4 h-4 shrink-0" />
                     Giao dịch cứu nợ
@@ -623,10 +648,10 @@ export function GameBoard({
                     actions.onDeclareBankruptcy();
                   }
                 }}
-                className={`w-full min-h-[44px] py-2 px-3 rounded-xl font-extrabold text-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`w-full min-h-[44px] py-2 px-3 rounded-xl font-extrabold text-xs transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                   confirmBankrupt
-                    ? 'bg-rose-600 hover:bg-rose-500 text-white animate-pulse'
-                    : 'bg-rose-950/70 hover:bg-rose-900/90 text-rose-200 border border-rose-400/50'
+                    ? 'bg-gradient-to-b from-rose-500 to-rose-600 hover:from-rose-400 hover:to-rose-500 border-b-4 border-rose-900 active:border-b-0 active:translate-y-1 text-white animate-pulse shadow-lg'
+                    : 'bg-rose-950/80 hover:bg-rose-900/90 text-rose-200 border border-rose-400/50 border-b-4 border-b-rose-950 active:border-b-0 active:translate-y-1'
                 }`}
               >
                 <Flag className="w-4 h-4" />
@@ -687,7 +712,7 @@ export function GameBoard({
                 type="button"
                 disabled={!isConnected}
                 onClick={actions.onResolveCard}
-                className="w-full min-h-[44px] py-2.5 px-4 rounded-xl font-extrabold text-xs sm:text-sm bg-gradient-to-r from-indigo-500 via-violet-500 to-purple-500 hover:from-indigo-400 hover:to-purple-400 hover:-translate-y-0.5 active:translate-y-0 text-white shadow-lg shadow-indigo-950/50 transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="w-full min-h-[46px] py-2.5 px-4 rounded-xl font-extrabold text-xs sm:text-sm bg-gradient-to-b from-indigo-400 via-indigo-500 to-violet-600 hover:from-indigo-300 hover:to-violet-500 border-b-4 border-indigo-900 active:border-b-0 active:translate-y-1 text-white shadow-xl transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <Sparkles className="w-4 h-4" />
                 Áp dụng thẻ bài
@@ -743,13 +768,13 @@ export function GameBoard({
           </div>
 
           {isMyTurn ? (
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 data-testid="buy-property-btn"
                 disabled={!isConnected || !canAffordPendingBuy}
                 onClick={actions.onBuyProperty}
-                className="min-h-[44px] py-2.5 px-3 rounded-xl font-extrabold text-xs sm:text-sm text-white bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-40 disabled:cursor-not-allowed shadow-lg shadow-emerald-950/50 transition inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="min-h-[48px] py-2.5 px-3 rounded-xl font-extrabold text-xs sm:text-sm text-white bg-gradient-to-b from-emerald-400 via-emerald-500 to-emerald-600 hover:from-emerald-300 hover:to-emerald-500 border-b-4 border-emerald-800 active:border-b-0 active:translate-y-1 disabled:opacity-40 disabled:cursor-not-allowed shadow-xl shadow-emerald-950/60 transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Home className="w-4 h-4 shrink-0" />
                 {canAffordPendingBuy
@@ -761,7 +786,7 @@ export function GameBoard({
                 data-testid="auction-trigger-btn"
                 disabled={!isConnected}
                 onClick={actions.onSkipProperty}
-                className="min-h-[44px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm text-white bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 hover:-translate-y-0.5 active:translate-y-0 shadow-lg shadow-orange-950/40 transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="min-h-[48px] py-2.5 px-3 rounded-xl font-extrabold text-xs sm:text-sm text-slate-950 bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 hover:from-amber-200 hover:to-orange-400 border-b-4 border-orange-800 active:border-b-0 active:translate-y-1 shadow-xl shadow-orange-950/50 transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <Gavel className="w-4 h-4 shrink-0" />
                 Đấu giá
@@ -800,7 +825,7 @@ export function GameBoard({
               type="button"
               disabled={!isConnected}
               onClick={actions.onEndTurn}
-              className="w-full min-h-[44px] py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm bg-white/15 hover:bg-white/25 text-white border border-white/15 transition cursor-pointer"
+              className="w-full min-h-[46px] py-2.5 px-4 rounded-xl font-extrabold text-xs sm:text-sm bg-gradient-to-b from-emerald-400 to-teal-600 hover:from-emerald-300 hover:to-teal-500 border-b-4 border-emerald-800 active:border-b-0 active:translate-y-1 text-white shadow-lg transition-all cursor-pointer"
             >
               {game.hasExtraTurn ? 'Tung tiếp (Được đôi!)' : 'Kết thúc lượt'}
             </button>
@@ -834,7 +859,7 @@ export function GameBoard({
                 type="button"
                 disabled={!isConnected}
                 onClick={actions.onRollDice}
-                className="min-h-[44px] py-2.5 px-2.5 rounded-xl font-bold text-xs bg-gradient-to-r from-indigo-500 to-violet-500 hover:from-indigo-400 hover:to-violet-400 text-white shadow transition inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+                className="min-h-[46px] py-2.5 px-2.5 rounded-xl font-extrabold text-xs bg-gradient-to-b from-indigo-400 to-violet-600 hover:from-indigo-300 hover:to-violet-500 border-b-4 border-indigo-900 active:border-b-0 active:translate-y-1 text-white shadow-lg transition-all inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
               >
                 <Dices className="w-4 h-4 shrink-0" />
                 Tung đôi
@@ -843,7 +868,7 @@ export function GameBoard({
                 type="button"
                 disabled={!isConnected || !canBail}
                 onClick={actions.onPayJailBail}
-                className="min-h-[44px] py-2.5 px-2.5 rounded-xl font-bold text-xs bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white shadow transition inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                className="min-h-[46px] py-2.5 px-2.5 rounded-xl font-extrabold text-xs bg-gradient-to-b from-emerald-400 to-teal-600 hover:from-emerald-300 hover:to-teal-500 border-b-4 border-emerald-800 active:border-b-0 active:translate-y-1 text-white shadow-lg transition-all inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Coins className="w-4 h-4 shrink-0" />
                 Nộp 50tr
@@ -852,7 +877,7 @@ export function GameBoard({
                 type="button"
                 disabled={!isConnected || !hasJailCard}
                 onClick={actions.onUseJailCard}
-                className="min-h-[44px] py-2.5 px-2.5 rounded-xl font-bold text-xs bg-sky-500 hover:bg-sky-400 text-white shadow transition inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                className="min-h-[46px] py-2.5 px-2.5 rounded-xl font-extrabold text-xs bg-gradient-to-b from-sky-400 to-blue-600 hover:from-sky-300 hover:to-blue-500 border-b-4 border-blue-900 active:border-b-0 active:translate-y-1 text-white shadow-lg transition-all inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
               >
                 <KeyRound className="w-4 h-4 shrink-0" />
                 Thẻ ({me.getOutOfJailCards})
@@ -868,7 +893,7 @@ export function GameBoard({
           data-testid="roll-dice-btn"
           disabled={!isConnected}
           onClick={actions.onRollDice}
-          className="w-full min-h-[48px] py-3 px-5 rounded-2xl font-extrabold text-sm sm:text-base text-white bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 hover:from-indigo-400 hover:via-violet-400 hover:to-fuchsia-400 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] disabled:opacity-50 shadow-[0_10px_28px_-6px_rgba(99,102,241,0.75)] border border-white/20 transition inline-flex items-center justify-center gap-2 cursor-pointer"
+          className="w-full min-h-[52px] py-3 px-6 rounded-2xl font-black text-sm sm:text-base tracking-wide text-slate-950 bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 hover:from-amber-200 hover:via-amber-300 hover:to-orange-400 border-b-4 border-orange-800 active:border-b-0 active:translate-y-1 disabled:opacity-50 shadow-[0_12px_28px_-6px_rgba(245,158,11,0.65)] transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
         >
           <Dices className="w-5 h-5" />
           Tung Xúc Xắc
@@ -878,7 +903,7 @@ export function GameBoard({
 
     if (game.turnPhase === 'MOVING') {
       return (
-        <div className="rounded-2xl bg-indigo-500/15 border border-indigo-400/35 px-3 py-2.5 text-center text-xs sm:text-sm font-semibold text-indigo-200">
+        <div className="rounded-2xl bg-emerald-950/75 border border-emerald-400/35 px-3.5 py-2.5 text-center text-xs sm:text-sm font-bold text-emerald-200 shadow-inner">
           {activePlayer?.name} đang di chuyển quân cờ...
         </div>
       );
@@ -890,10 +915,10 @@ export function GameBoard({
         data-testid="end-turn-btn"
         disabled={!isConnected}
         onClick={actions.onEndTurn}
-        className={`w-full min-h-[48px] py-3 px-5 rounded-2xl font-extrabold text-sm sm:text-base border border-white/20 shadow-lg hover:-translate-y-0.5 active:translate-y-0 transition inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 ${
+        className={`w-full min-h-[52px] py-3 px-6 rounded-2xl font-black text-sm sm:text-base tracking-wide border-b-4 active:border-b-0 active:translate-y-1 shadow-xl transition-all inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 ${
           game.hasExtraTurn && !me?.inJail
-            ? 'bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 shadow-amber-950/50'
-            : 'bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white shadow-emerald-950/50'
+            ? 'bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 hover:from-amber-200 hover:to-orange-400 border-orange-800 text-slate-950 shadow-amber-950/60'
+            : 'bg-gradient-to-b from-emerald-400 via-emerald-500 to-teal-600 hover:from-emerald-300 hover:to-teal-500 border-emerald-900 text-white shadow-emerald-950/60'
         }`}
       >
         {game.hasExtraTurn && !me?.inJail ? (
@@ -909,7 +934,7 @@ export function GameBoard({
         )}
       </button>
     ) : (
-      <div className="rounded-2xl bg-slate-800/65 border border-white/10 px-3 py-2.5 text-center text-xs sm:text-sm text-slate-300">
+      <div className="rounded-2xl bg-slate-950/55 border border-emerald-400/20 px-3.5 py-2.5 text-center text-xs sm:text-sm text-emerald-100/85">
         Đang chờ <strong className="text-white">{activePlayer?.name}</strong> kết thúc lượt...
       </div>
     );
@@ -931,7 +956,7 @@ export function GameBoard({
         <div
           className={
             isDesktop
-              ? 'shrink-0 px-3.5 py-2.5 border-b border-white/10 bg-slate-950/45 space-y-2'
+              ? 'shrink-0 px-3 py-2 border-b border-white/10 bg-slate-950/45 space-y-1.5'
               : 'flex items-center justify-between gap-2'
           }
         >
@@ -957,14 +982,14 @@ export function GameBoard({
             )}
           </div>
 
-          {/* Nút thao tác Tài sản & Giao dịch trên đầu cột phải Desktop */}
+          {/* Nút thao tác Tài sản & Giao dịch nổi khối 3D trên đầu cột phải Desktop */}
           {isDesktop && me && !me.isBankrupt && room.status === 'playing' && (
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 data-testid="open-assets-btn"
                 onClick={() => setShowAssetManager(true)}
-                className="min-h-[36px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white shadow-md shadow-emerald-950/40 transition cursor-pointer"
+                className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-300 hover:to-emerald-500 border-b-4 border-emerald-800 active:border-b-0 active:translate-y-1 text-white shadow-md transition-all cursor-pointer"
               >
                 <Building2 className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">Tài sản ({myOwnedCount})</span>
@@ -975,7 +1000,7 @@ export function GameBoard({
                 data-testid="open-trade-btn"
                 disabled={!canOpenTrade}
                 onClick={() => openTradeWith()}
-                className="min-h-[36px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 text-white disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed shadow-md shadow-indigo-950/40 transition cursor-pointer"
+                className="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-gradient-to-b from-indigo-400 to-violet-600 hover:from-indigo-300 hover:to-violet-500 border-b-4 border-indigo-900 active:border-b-0 active:translate-y-1 text-white disabled:from-slate-800 disabled:to-slate-800 disabled:border-slate-900 disabled:text-slate-500 disabled:cursor-not-allowed shadow-md transition-all cursor-pointer"
               >
                 <Handshake className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">Giao dịch</span>
@@ -987,7 +1012,7 @@ export function GameBoard({
         <div
           className={
             isDesktop
-              ? 'flex-1 min-h-0 overflow-y-auto overscroll-contain touch-scroll custom-scrollbar p-2.5 space-y-2'
+              ? 'flex-1 min-h-0 overflow-y-auto overscroll-contain touch-scroll custom-scrollbar p-2 space-y-1.5'
               : 'space-y-2.5'
           }
         >
@@ -1022,7 +1047,7 @@ export function GameBoard({
                 key={player.id}
                 data-testid={`player-wallet-${player.id}`}
                 className={`${
-                  isDesktop ? 'p-2.5 rounded-xl' : 'p-3 rounded-2xl'
+                  isDesktop ? 'p-2 rounded-xl' : 'p-3 rounded-2xl'
                 } border transition ${
                   player.isBankrupt
                     ? 'bg-slate-900/40 border-white/5 opacity-45'
@@ -1414,21 +1439,21 @@ export function GameBoard({
           <div className="lg:hidden space-y-2">{renderStatusBanners(false)}</div>
         )}
 
-        {/* MAIN LAYOUT: Desktop 2-col fit 100dvh / Mobile 4-Tab Views cuộn dọc tự nhiên */}
+        {/* MAIN LAYOUT: Desktop bàn cờ lớn + Cột phải gọn cố định / Mobile 4-Tab Views */}
         <div className="flex-1 min-h-0 flex flex-col lg:flex-row lg:items-stretch lg:justify-center gap-2.5 sm:gap-3">
-          {/* TAB 1 (Mobile) & CỘT TRÁI (Desktop): BÀN CỜ VUÔNG 11x11 MODERN DARK */}
+          {/* TAB 1 (Mobile) & CỘT TRÁI (Desktop): BÀN CỜ VUÔNG 11x11 CHUẨN MONOPOLY */}
           <div
             className={`${
               mobileNav === 'board' ? 'flex' : 'hidden lg:flex'
-            } flex-col lg:shrink-0 lg:items-center lg:justify-center gap-2.5`}
+            } flex-col lg:flex-1 lg:min-w-0 lg:items-center lg:justify-center gap-2.5`}
           >
             <div className="board-square-viewport board-modern-shell mx-auto rounded-2xl p-1 sm:p-1.5 flex">
               <div
                 data-testid="monopoly-board-grid"
-                className="board-modern-grid w-full h-full grid gap-[1.5px] sm:gap-[2.5px] p-[2px] sm:p-1 rounded-xl sm:rounded-2xl"
+                className="board-modern-grid w-full h-full grid gap-[2px] sm:gap-[3px] p-[2px] sm:p-1 rounded-xl sm:rounded-2xl"
                 style={{
-                  gridTemplateColumns: '1.4fr repeat(9, minmax(0, 1fr)) 1.4fr',
-                  gridTemplateRows: '1.4fr repeat(9, minmax(0, 1fr)) 1.4fr',
+                  gridTemplateColumns: '1.45fr repeat(9, minmax(0, 1fr)) 1.45fr',
+                  gridTemplateRows: '1.45fr repeat(9, minmax(0, 1fr)) 1.45fr',
                 }}
               >
                 {BOARD_TILES.map((tile, idx) => {
@@ -1464,89 +1489,101 @@ export function GameBoard({
                   );
                 })}
 
-                {/* CENTER ARENA (9x9): 3 tầng Flexbox sạch sẽ, KHÔNG dùng absolute đè chữ */}
+                {/* CENTER ARENA (9x9): Mặt xanh ngọc thẫm #0D2420, logo in chìm, tập trung hoàn toàn vào Xúc xắc 3D & Nút hành động */}
                 <div
                   style={{ gridRow: '2 / 11', gridColumn: '2 / 11' }}
-                  className="board-modern-center rounded-lg sm:rounded-2xl p-2 sm:p-3 flex flex-col justify-between gap-1.5 sm:gap-2 text-slate-100 overflow-hidden min-h-0"
+                  className="board-modern-center relative rounded-lg sm:rounded-2xl p-2 sm:p-4 flex flex-col justify-between gap-2 text-slate-100 overflow-hidden min-h-0"
                 >
-                  {/* TẦNG 1: Thanh trạng thái lượt + 2 biểu tượng chồng bài nhỏ gọn ở 2 góc trên + Xúc xắc 3D */}
-                  <div className="shrink-0 flex flex-col gap-2">
-                    <div className="flex items-center justify-between gap-1.5">
-                      {/* Biểu tượng chồng bài Cơ Hội gọn ở góc trên-trái */}
-                      <div
-                        data-testid="deck-chance"
-                        title={`Chồng bài Cơ Hội còn ${game.chanceDeck.length} thẻ`}
-                        className={`shrink-0 inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-xl border text-[10px] sm:text-[11px] font-bold transition ${
-                          game.turnPhase === 'CARD_EFFECT' &&
-                          game.activeCard?.card.deck === 'chance'
-                            ? 'bg-amber-500/30 border-amber-300 text-amber-100 shadow-[0_0_12px_rgba(245,158,11,0.5)]'
-                            : 'bg-amber-500/15 border-amber-400/30 text-amber-300'
-                        }`}
-                      >
-                        <HelpCircle className="w-3.5 h-3.5 shrink-0" />
-                        <span className="hidden xl:inline">Cơ Hội</span>
-                        <span className="font-mono-pin">{game.chanceDeck.length}</span>
+                  {/* Logo chữ mờ in chìm trên mặt bàn xanh ngọc thẫm */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none select-none absolute inset-0 z-0 flex flex-col items-center justify-center text-center px-4"
+                  >
+                    <div className="border-y border-emerald-200/[0.13] py-2 sm:py-3 px-4 sm:px-8 -rotate-[12deg]">
+                      <div className="text-base sm:text-3xl xl:text-4xl font-black tracking-[0.22em] text-emerald-100/[0.11] uppercase leading-none">
+                        CỜ TỶ PHÚ
                       </div>
-
-                      {/* Thanh trạng thái lượt ở giữa */}
-                      <div className="min-w-0 flex-1 flex items-center justify-center gap-1.5 sm:gap-2 bg-slate-900/80 border border-white/10 rounded-xl px-2 py-1">
-                        {activePlayer && (
-                          <span
-                            className="w-5 h-5 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center text-white border border-white/25 shrink-0 shadow"
-                            style={{
-                              backgroundColor: activePlayer.color,
-                              boxShadow: `0 0 10px ${activePlayer.color}66`,
-                            }}
-                          >
-                            <TokenVectorIcon
-                              tokenId={activePlayer.tokenId}
-                              className="w-3 h-3 sm:w-3.5 sm:h-3.5"
-                            />
-                          </span>
-                        )}
-                        <div className="min-w-0 text-left">
-                          <div className="flex items-center gap-1">
-                            <span className="text-[11px] sm:text-xs font-extrabold text-white truncate">
-                              {activePlayer?.name ?? '...'}
-                            </span>
-                            {activePlayer?.isBot && (
-                              <span className="text-[8px] sm:text-[9px] font-extrabold uppercase px-1 py-0.5 rounded bg-violet-500/40 text-violet-200 shrink-0">
-                                BOT
-                              </span>
-                            )}
-                            {isMyTurn && (
-                              <span className="text-[8px] sm:text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-indigo-500 text-white shrink-0">
-                                Lượt bạn
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[9px] sm:text-[10.5px] text-slate-400 truncate leading-tight">
-                            {getPhaseLabel(game.turnPhase)}
-                          </div>
-                        </div>
+                      <div className="mt-1 sm:mt-1.5 text-[9px] sm:text-sm xl:text-base font-extrabold tracking-[0.38em] text-amber-200/[0.13] uppercase leading-none">
+                        VIỆT NAM
                       </div>
+                    </div>
+                  </div>
 
-                      {/* Biểu tượng chồng bài Khí Vận gọn ở góc trên-phải */}
-                      <div
-                        data-testid="deck-chest"
-                        title={`Chồng bài Khí Vận còn ${game.communityChestDeck.length} thẻ`}
-                        className={`shrink-0 inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded-xl border text-[10px] sm:text-[11px] font-bold transition ${
-                          game.turnPhase === 'CARD_EFFECT' &&
-                          game.activeCard?.card.deck === 'community_chest'
-                            ? 'bg-sky-500/30 border-sky-300 text-sky-100 shadow-[0_0_12px_rgba(56,189,248,0.5)]'
-                            : 'bg-sky-500/15 border-sky-400/30 text-sky-300'
-                        }`}
-                      >
-                        <Gift className="w-3.5 h-3.5 shrink-0" />
-                        <span className="hidden xl:inline">Khí Vận</span>
-                        <span className="font-mono-pin">
-                          {game.communityChestDeck.length}
+                  {/* TẦNG TRÊN: Chồng bài Cơ Hội — Lượt hiện tại — Chồng bài Khí Vận */}
+                  <div className="relative z-10 shrink-0 flex items-center justify-between gap-1.5 sm:gap-2">
+                    <div
+                      data-testid="deck-chance"
+                      title={`Chồng bài Cơ Hội còn ${game.chanceDeck.length} thẻ`}
+                      className={`shrink-0 inline-flex items-center gap-1 px-1.5 sm:px-2.5 py-1 sm:py-1.5 rounded-xl border text-[10px] sm:text-xs font-extrabold transition ${
+                        game.turnPhase === 'CARD_EFFECT' &&
+                        game.activeCard?.card.deck === 'chance'
+                          ? 'bg-amber-500/35 border-amber-300 text-amber-100 shadow-[0_0_14px_rgba(245,158,11,0.55)]'
+                          : 'bg-amber-500/15 border-amber-400/35 text-amber-300'
+                      }`}
+                    >
+                      <HelpCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span className="hidden xl:inline">Cơ Hội</span>
+                      <span className="font-mono-pin">{game.chanceDeck.length}</span>
+                    </div>
+
+                    <div className="min-w-0 flex-1 max-w-[260px] flex items-center justify-center gap-1.5 sm:gap-2 bg-slate-950/60 backdrop-blur-sm border border-emerald-300/20 rounded-xl px-2 sm:px-3 py-1 sm:py-1.5 shadow-inner">
+                      {activePlayer && (
+                        <span
+                          className="w-5 h-5 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-white border-2 border-white/90 shrink-0 shadow"
+                          style={{
+                            backgroundColor: activePlayer.color,
+                            boxShadow: `0 0 10px ${activePlayer.color}80`,
+                          }}
+                        >
+                          <TokenVectorIcon
+                            tokenId={activePlayer.tokenId}
+                            className="w-3 h-3 sm:w-3.5 sm:h-3.5"
+                          />
                         </span>
+                      )}
+                      <div className="min-w-0 text-left">
+                        <div className="flex items-center gap-1">
+                          <span className="text-[11px] sm:text-xs font-extrabold text-white truncate">
+                            {activePlayer?.name ?? '...'}
+                          </span>
+                          {activePlayer?.isBot && (
+                            <span className="text-[8px] sm:text-[9px] font-extrabold uppercase px-1 py-0.5 rounded bg-violet-500/45 text-violet-100 shrink-0">
+                              BOT
+                            </span>
+                          )}
+                          {isMyTurn && (
+                            <span className="text-[8px] sm:text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 shrink-0">
+                              Lượt bạn
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[9px] sm:text-[10.5px] text-emerald-200/75 truncate leading-tight">
+                          {getPhaseLabel(game.turnPhase)}
+                        </div>
                       </div>
                     </div>
 
-                    {/* 2 viên xúc xắc 3D bo tròn bóng bẩy + thông báo trạng thái ngắn */}
-                    <div className="flex flex-col items-center justify-center gap-1 pt-0.5">
+                    <div
+                      data-testid="deck-chest"
+                      title={`Chồng bài Khí Vận còn ${game.communityChestDeck.length} thẻ`}
+                      className={`shrink-0 inline-flex items-center gap-1 px-1.5 sm:px-2.5 py-1 sm:py-1.5 rounded-xl border text-[10px] sm:text-xs font-extrabold transition ${
+                        game.turnPhase === 'CARD_EFFECT' &&
+                        game.activeCard?.card.deck === 'community_chest'
+                          ? 'bg-sky-500/35 border-sky-300 text-sky-100 shadow-[0_0_14px_rgba(56,189,248,0.55)]'
+                          : 'bg-sky-500/15 border-sky-400/35 text-sky-300'
+                      }`}
+                    >
+                      <Gift className="w-3.5 h-3.5 shrink-0" />
+                      <span className="hidden xl:inline">Khí Vận</span>
+                      <span className="font-mono-pin">
+                        {game.communityChestDeck.length}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* TẦNG GIỮA: Xúc xắc 3D cỡ lớn + Thông báo lượt + Nút hành động nổi khối 3D */}
+                  <div className="relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center gap-2.5 sm:gap-4 w-full px-1 sm:px-3">
+                    <div className="flex flex-col items-center justify-center gap-1.5 sm:gap-2.5">
                       <DiceDisplay
                         lastDice={game.lastDice}
                         isRolling={isRollingAnim || game.turnPhase === 'MOVING'}
@@ -1554,27 +1591,22 @@ export function GameBoard({
                       />
                       <p
                         data-testid="turn-status-message"
-                        className="text-[10px] sm:text-xs text-slate-300 text-center font-medium line-clamp-2 max-w-md px-2"
+                        className="text-[10.5px] sm:text-xs xl:text-sm text-emerald-50/95 bg-slate-950/45 border border-emerald-300/15 rounded-full px-3 sm:px-4 py-1 text-center font-semibold line-clamp-2 max-w-md shadow-sm"
                       >
                         {game.statusMessage}
                       </p>
                     </div>
-                  </div>
 
-                  {/* TẦNG 2: Thẻ hành động nổi bật ở giữa (Desktop & Tablet) */}
-                  <div className="hidden sm:flex flex-1 min-h-0 items-center justify-center w-full">
-                    <div className="w-full max-w-md">
+                    <div className="hidden sm:block w-full max-w-sm xl:max-w-md">
                       {renderActionPanel(false)}
                     </div>
                   </div>
 
-                  {/* TẦNG 3: Khung Lịch sử ván đấu gọn gàng, nền tối trong suốt */}
-                  <div className="hidden sm:block shrink-0">
-                    <GameLogPanel
-                      logs={game.logs}
-                      variant="center"
-                      heightClass="h-[92px] xl:h-[124px]"
-                    />
+                  {/* Gợi ý tinh tế dưới đáy mặt bàn */}
+                  <div className="relative z-10 hidden sm:flex items-center justify-center shrink-0">
+                    <span className="text-[10px] xl:text-[11px] font-medium text-emerald-200/50 tracking-wide">
+                      Chạm vào bất kỳ ô nào trên bàn cờ để xem chi tiết Sổ Đỏ
+                    </span>
                   </div>
                 </div>
               </div>
@@ -1682,12 +1714,12 @@ export function GameBoard({
                 onClick={() => setMobileSocialSubTab('log')}
                 className={`min-h-[44px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                   mobileSocialSubTab === 'log'
-                    ? 'bg-indigo-500 text-white shadow-md'
+                    ? 'bg-gradient-to-b from-emerald-500 to-teal-600 text-white shadow-md'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 <ScrollText className="w-4 h-4" />
-                Lịch sử ({game.logs.length})
+                Nhật ký ({game.logs.length})
               </button>
               <button
                 type="button"
@@ -1697,7 +1729,7 @@ export function GameBoard({
                 }}
                 className={`relative min-h-[44px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                   mobileSocialSubTab === 'chat'
-                    ? 'bg-indigo-500 text-white shadow-md'
+                    ? 'bg-gradient-to-b from-emerald-500 to-teal-600 text-white shadow-md'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
@@ -1727,32 +1759,88 @@ export function GameBoard({
             )}
           </div>
 
-          {/* CỘT PHẢI (Desktop lg+): HUD Người chơi & Tài sản + Khung Chat Dark Mode */}
-          <aside className="hidden lg:flex lg:flex-col flex-1 min-w-[320px] max-w-[520px] min-h-0 gap-2">
+          {/* CỘT PHẢI GỌN GÀNG (Desktop lg+): Cố định 324–340px, nhường tối đa không gian cho bàn cờ */}
+          <aside className="hidden lg:flex lg:flex-col lg:w-[324px] xl:w-[340px] shrink-0 min-h-0 gap-2">
             {(outgoingTrade || errorMessage) && renderStatusBanners(true)}
 
             {renderPlayersSection('desktop')}
 
-            <div className="flex-[0.85] min-h-[210px] min-w-0 flex flex-col">
-              <LobbyChat
-                messages={room.chatMessages}
-                currentPlayerId={currentPlayerId}
-                disabled={!isConnected}
-                onSendMessage={onSendChat}
-                title="Chat trong ván"
-                compact
-                fillHeight
-              />
+            {/* Khung dưới dạng 2 Tab: Chat | Nhật ký */}
+            <div className="flex-[0.9] min-h-[220px] min-w-0 bg-slate-900/75 backdrop-blur-md rounded-2xl shadow-2xl border border-white/10 flex flex-col overflow-hidden">
+              <div className="shrink-0 p-1.5 bg-slate-950/55 border-b border-white/10 grid grid-cols-2 gap-1">
+                <button
+                  type="button"
+                  data-testid="desktop-tab-chat"
+                  onClick={() => {
+                    setDesktopSocialTab('chat');
+                    setDesktopUnreadChatCount(0);
+                  }}
+                  className={`relative min-h-[34px] rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    desktopSocialTab === 'chat'
+                      ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/40 shadow-sm'
+                      : 'text-slate-400 hover:text-slate-200 hover:bg-white/5 border border-transparent'
+                  }`}
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>Chat</span>
+                  <span className="font-mono-pin text-[10px] px-1.5 py-0.5 rounded-full bg-white/10 text-slate-200">
+                    {room.chatMessages.length}
+                  </span>
+                  {desktopUnreadChatCount > 0 && (
+                    <span
+                      data-testid="desktop-unread-chat-dot"
+                      className="w-2 h-2 rounded-full bg-rose-500"
+                    />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="desktop-tab-log"
+                  onClick={() => setDesktopSocialTab('log')}
+                  className={`min-h-[34px] rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    desktopSocialTab === 'log'
+                      ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/40 shadow-sm'
+                      : 'text-slate-400 hover:text-slate-200 hover:bg-white/5 border border-transparent'
+                  }`}
+                >
+                  <ScrollText className="w-3.5 h-3.5" />
+                  <span>Nhật ký</span>
+                  <span className="font-mono-pin text-[10px] px-1.5 py-0.5 rounded-full bg-white/10 text-slate-200">
+                    {game.logs.length}
+                  </span>
+                </button>
+              </div>
+
+              {desktopSocialTab === 'chat' ? (
+                <LobbyChat
+                  messages={room.chatMessages}
+                  currentPlayerId={currentPlayerId}
+                  disabled={!isConnected}
+                  onSendMessage={onSendChat}
+                  title="Chat trong ván"
+                  compact
+                  fillHeight
+                  embedded
+                />
+              ) : (
+                <GameLogPanel
+                  logs={game.logs}
+                  variant="card"
+                  fillHeight
+                  embedded
+                />
+              )}
             </div>
           </aside>
         </div>
       </div>
 
-      {/* MOBILE BOTTOM NAVIGATION BAR (Dark Glassmorphism) */}
+      {/* MOBILE BOTTOM NAVIGATION BAR (Đồng bộ nền #090E1A & xanh ngọc) */}
       <nav
         data-testid="mobile-bottom-nav"
         aria-label="Điều hướng chính trên điện thoại"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-950/90 backdrop-blur-xl border-t border-white/10 px-2 pt-1.5 pb-safe shadow-2xl"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#090E1A]/95 backdrop-blur-xl border-t border-white/10 px-2 pt-1.5 pb-safe shadow-2xl"
       >
         <div className="grid grid-cols-4 gap-1 max-w-lg mx-auto">
           <button
@@ -1761,7 +1849,7 @@ export function GameBoard({
             onClick={() => setMobileNav('board')}
             className={`min-h-[52px] rounded-2xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition cursor-pointer ${
               mobileNav === 'board'
-                ? 'bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-950/60'
+                ? 'bg-gradient-to-b from-emerald-500 to-teal-600 text-white shadow-lg shadow-emerald-950/60'
                 : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
             }`}
           >
@@ -1775,7 +1863,7 @@ export function GameBoard({
             onClick={() => setMobileNav('assets')}
             className={`relative min-h-[52px] rounded-2xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition cursor-pointer ${
               mobileNav === 'assets'
-                ? 'bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-950/60'
+                ? 'bg-gradient-to-b from-emerald-500 to-teal-600 text-white shadow-lg shadow-emerald-950/60'
                 : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
             }`}
           >
@@ -1802,7 +1890,7 @@ export function GameBoard({
             onClick={() => setMobileNav('trade')}
             className={`min-h-[52px] rounded-2xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition cursor-pointer ${
               mobileNav === 'trade'
-                ? 'bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-950/60'
+                ? 'bg-gradient-to-b from-emerald-500 to-teal-600 text-white shadow-lg shadow-emerald-950/60'
                 : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
             }`}
           >
@@ -1822,7 +1910,7 @@ export function GameBoard({
             }}
             className={`relative min-h-[52px] rounded-2xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition cursor-pointer ${
               mobileNav === 'social'
-                ? 'bg-gradient-to-r from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-950/60'
+                ? 'bg-gradient-to-b from-emerald-500 to-teal-600 text-white shadow-lg shadow-emerald-950/60'
                 : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
             }`}
           >
@@ -1978,7 +2066,7 @@ export function GameBoard({
                   type="button"
                   disabled={!isConnected}
                   onClick={actions.onResolveCard}
-                  className="w-full min-h-[48px] py-3 px-4 rounded-2xl font-extrabold text-sm text-white bg-gradient-to-r from-indigo-500 via-violet-500 to-purple-500 hover:from-indigo-400 hover:to-purple-400 shadow-lg inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  className="w-full min-h-[48px] py-3 px-4 rounded-2xl font-extrabold text-sm text-white bg-gradient-to-b from-indigo-400 to-violet-600 hover:from-indigo-300 hover:to-violet-500 border-b-4 border-indigo-900 active:border-b-0 active:translate-y-1 shadow-lg transition-all inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   <Sparkles className="w-5 h-5" />
                   Áp dụng thẻ bài
