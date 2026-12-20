@@ -14,7 +14,8 @@ import {
   type DiceRollerFn,
 } from '../engine/random';
 import { HostRoomManager } from '../engine/roomManager';
-import { normalizeRoomPin } from '../lib/p2pClient';
+import { makeRoomChannelName, normalizeRoomPin } from '../lib/realtimeClient';
+import { sanitizeSupabaseUrl } from '../lib/supabaseClient';
 import {
   clearSession,
   loadHostRoomSnapshot,
@@ -656,6 +657,10 @@ describe('Cờ Tỷ Phú Online — Bộ kiểm thử Luồng biên (Edge Cases)
       expect(
         normalizeRoomPin('https://hieu-newbie.github.io/co-ty-phu/?room=ab12cd')
       ).toBe('AB12CD');
+      expect(makeRoomChannelName('  vn9988 ')).toBe('room:VN9988');
+      expect(
+        sanitizeSupabaseUrl('https://aklekirdkkurdqatrcyv.supabase.co/rest/v1/')
+      ).toBe('https://aklekirdkkurdqatrcyv.supabase.co');
 
       const manager = new HostRoomManager();
       const created = manager.createRoom('host-local', 'Chủ Phòng', 'xe-may', 'VN9988');
@@ -673,10 +678,19 @@ describe('Cờ Tỷ Phú Online — Bộ kiểm thử Luồng biên (Edge Cases)
 
       let guest3Id = '';
       for (const g of guestInputs) {
-        const res = manager.joinRoom(g.peer, g.pin, g.name, 'xe-may', g.instance);
+        const preferredId = g.name === 'Máy 3' ? 'presence-guest-3-uuid' : undefined;
+        const res = manager.joinRoom(
+          preferredId ?? g.peer,
+          g.pin,
+          g.name,
+          'xe-may',
+          g.instance,
+          preferredId
+        );
         expect(res.response.ok).toBe(true);
         if (res.response.ok && g.name === 'Máy 3') {
           guest3Id = res.response.playerId;
+          expect(guest3Id).toBe('presence-guest-3-uuid');
         }
       }
 

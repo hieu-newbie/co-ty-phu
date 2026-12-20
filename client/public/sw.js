@@ -1,8 +1,8 @@
 // Service Worker chuẩn PWA cho Cờ Tỷ Phú Online (tương thích thư mục con /co-ty-phu/)
 // QUAN TRỌNG: Chỉ cache tài nguyên tĩnh (HTML/CSS/JS/Icon/Font).
-// Tuyệt đối KHÔNG cache /socket.io/*, /api/* hay signaling PeerJS.
+// Tuyệt đối KHÔNG cache /socket.io/*, /api/*, /realtime/* hay kết nối Supabase.
 
-const CACHE_NAME = 'co-ty-phu-static-v2';
+const CACHE_NAME = 'co-ty-phu-static-v3';
 
 function getBasePath() {
   try {
@@ -52,9 +52,11 @@ self.addEventListener('activate', (event) => {
 function isRealtimeOrApiRequest(url) {
   return (
     url.pathname.includes('/socket.io') ||
+    url.pathname.includes('/realtime/') ||
+    url.pathname.includes('/rest/') ||
     url.pathname.includes('/api/') ||
     url.pathname === '/api' ||
-    url.hostname.includes('peerjs')
+    url.hostname.endsWith('.supabase.co')
   );
 }
 

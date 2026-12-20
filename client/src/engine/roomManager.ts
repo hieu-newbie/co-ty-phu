@@ -75,7 +75,7 @@ export class HostRoomManager {
   }
 
   /**
-   * Xác thực Host-authoritative: kiểm tra kết nối PeerJS gọi tới có đúng
+   * Xác thực Host-authoritative: kiểm tra senderKey trên kênh Supabase Realtime có đúng
    * là người chơi `claimedPlayerId` trong phòng `roomCode` hay không (chống giả mạo ID).
    */
   public verifyCallerIdentity(
@@ -260,7 +260,8 @@ export class HostRoomManager {
     rawRoomCode: string,
     rawName: string,
     preferredTokenId: PlayerTokenId,
-    clientInstanceId?: string
+    clientInstanceId?: string,
+    preferredPlayerId?: string
   ): { response: RoomActionResponse; systemMessage?: ChatMessage } {
     const name = normalizePlayerName(rawName);
     if (name.length < 2 || name.length > 20) {
@@ -343,7 +344,17 @@ export class HostRoomManager {
       : PLAYER_TOKENS[0].id;
     const { tokenId, reassigned } = this.pickAvailableToken(room, safePreferred);
     const tokenOption = getTokenOption(tokenId);
-    const playerId = randomUUID();
+
+    // Ưu tiên dùng preferredPlayerId hợp lệ (chưa trùng ai) để khớp trực tiếp với Supabase Presence key
+    const trimmedPreferredId = preferredPlayerId?.trim();
+    const canUsePreferredId = Boolean(
+      trimmedPreferredId &&
+        trimmedPreferredId.length >= 8 &&
+        trimmedPreferredId.length <= 64 &&
+        !trimmedPreferredId.startsWith('bot-') &&
+        !room.players.some((p) => p.id === trimmedPreferredId)
+    );
+    const playerId = canUsePreferredId ? trimmedPreferredId! : randomUUID();
 
     const newPlayer: Player = {
       id: playerId,
@@ -440,6 +451,64 @@ export class HostRoomManager {
       },
       systemMessage,
     };
+  }
+
+  /**
+   * Tự động nối lại binding khi Chủ phòng vừa F5 và thấy khách vẫn đang hiện diện trên Supabase Presence.
+   */
+  public syncPlayerOnlineFromPresence(
+    rawRoomCode: string,
+    playerId: string,
+    senderKey: string
+  ): { room: GameRoom; systemMessage?: ChatMessage } | null {
+    const roomCode = normalizeRoomCode(rawRoomCode);
+    const room = this.rooms.get(roomCode);
+    if (!room) return null;
+
+    const player = room.players.find(
+      (p) => p.id === playerId && !p.isBot && !p.isHost
+    );
+    if (!player) return null;
+
+    const wasOffline = !player.isConnected;
+    player.isConnected = true;
+    this.bindPeer(senderKey, room.code, player.id);
+
+    if (!wasOffline) return null;
+
+    const systemMessage = this.createSystemMessage(
+      room.code,
+      `${player.name} đã kết nối lại vào phòng.`
+    );
+    this.appendChatMessage(room, systemMessage);
+    return { room, systemMessage };
+  }
+
+  public handleDisconnectByPlayerId(
+    rawRoomCode: string,
+    playerId: string
+  ): { room: GameRoom; systemMessage?: ChatMessage } | null {
+    const roomCode = normalizeRoomCode(rawRoomCode);
+    const room = this.rooms.get(roomCode);
+    if (!room) return null;
+
+    const player = room.players.find(
+      (p) => p.id === playerId && !p.isBot && !p.isHost
+    );
+    if (!player || !player.isConnected) return null;
+
+    const boundPeerId = this.playerPeerIds.get(player.id);
+    if (boundPeerId) {
+      this.peerBindings.delete(boundPeerId);
+    }
+
+    player.isConnected = false;
+    const systemMessage = this.createSystemMessage(
+      room.code,
+      `${player.name} tạm mất kết nối...`
+    );
+    this.appendChatMessage(room, systemMessage);
+    return { room, systemMessage };
   }
 
   public handleDisconnect(

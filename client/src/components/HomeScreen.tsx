@@ -12,7 +12,7 @@ import {
 import { BOARD_TILES, GAME_CONFIG, PLAYER_TOKENS } from '@shared/boardData';
 import type { PlayerTokenId } from '@shared/types';
 import { APP_VERSION } from '../lib/appVersion';
-import { normalizeRoomPin } from '../lib/p2pClient';
+import { normalizeRoomPin } from '../lib/realtimeClient';
 import { InstallAppButton, IosInstallBanner } from './InstallAppBanner';
 import { TokenVectorIcon } from './TokenVectorIcon';
 
@@ -92,7 +92,7 @@ export function HomeScreen({
         <header className="text-center mb-5 sm:mb-8">
           <div className="inline-flex flex-wrap items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900/75 border border-white/10 text-slate-300 text-xs sm:text-sm font-medium mb-3.5 shadow-lg backdrop-blur-md">
             <Radio className="w-3.5 h-3.5 text-emerald-400" />
-            <span>P2P WebRTC Sẵn Sàng</span>
+            <span>Supabase Realtime Sẵn Sàng</span>
             <span className="text-slate-600">•</span>
             <span>{BOARD_TILES.length} ô Việt Nam</span>
             <span className="text-slate-600">•</span>
@@ -345,9 +345,9 @@ export function HomeScreen({
                         <span>Phòng chơi riêng tư với mã PIN</span>
                       </div>
                       <ul className="text-xs sm:text-sm text-slate-300 space-y-1.5">
-                        <li>• Tạo mã PIN 6 ký tự kết nối trực tiếp P2P (WebRTC)</li>
-                        <li>• Chơi cùng 2–6 bạn bè hoặc thêm AI Bot ngay lập tức</li>
-                        <li>• Không cần máy chủ trung gian, chạy mượt trên điện thoại</li>
+                        <li>• Tạo mã PIN 6 ký tự đồng bộ thời gian thực qua Supabase Realtime</li>
+                        <li>• Chơi cùng 2–6 bạn bè (xuyên tường lửa / 4G / Wi-Fi) hoặc thêm AI Bot</li>
+                        <li>• Không cần cài đặt, chạy mượt trên máy tính và điện thoại</li>
                       </ul>
                     </div>
 
@@ -358,7 +358,7 @@ export function HomeScreen({
                     >
                       <PlusCircle className="w-5 h-5" />
                       {isSubmitting
-                        ? (submitStatusText ?? 'Đang khởi tạo phòng P2P...')
+                        ? (submitStatusText ?? 'Đang khởi tạo phòng Realtime...')
                         : 'Tạo phòng ngay'}
                     </button>
                   </form>

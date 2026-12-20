@@ -12,9 +12,9 @@ import { LobbyScreen } from './components/LobbyScreen';
 import { RulesAndVersionModal } from './components/RulesAndVersionModal';
 import {
   normalizeRoomPin,
-  p2pClient,
-  type P2PEventName,
-} from './lib/p2pClient';
+  realtimeClient,
+  type RealtimeEventName,
+} from './lib/realtimeClient';
 import { soundEngine } from './lib/sound';
 import {
   clearHostRoomSnapshot,
@@ -48,7 +48,7 @@ export function App() {
   const [tokenId, setTokenId] = useState<PlayerTokenId>(initialProfile.tokenId);
   const [initialRoomCode] = useState(readInitialRoomCodeFromUrl);
 
-  // Kiến trúc Client-only PeerJS: luôn sẵn sàng tạo/vào phòng ngay lập tức
+  // Kiến trúc Client-only Supabase Realtime: luôn sẵn sàng tạo/vào phòng ngay lập tức
   const [isConnected, setIsConnected] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(() => soundEngine.isEnabled());
   const pwaInstall = usePwaInstall();
@@ -100,9 +100,9 @@ export function App() {
     []
   );
 
-  // Đăng ký lắng nghe sự kiện từ tầng P2P (cả Host lẫn Guest)
+  // Đăng ký lắng nghe sự kiện từ tầng Supabase Realtime (cả Host lẫn Guest)
   useEffect(() => {
-    p2pClient.setListeners({
+    realtimeClient.setListeners({
       onConnectionChange: (connected) => {
         setIsConnected(connected);
       },
@@ -136,7 +136,7 @@ export function App() {
     });
 
     return () => {
-      p2pClient.setListeners(null);
+      realtimeClient.setListeners(null);
     };
   }, [showToast]);
 
@@ -145,66 +145,71 @@ export function App() {
     return subscribeTabSessionResponder(() => activeSessionRef.current);
   }, []);
 
-  // Tự động khôi phục phiên khi F5
+  // Tự động khôi phục phiên khi F5 (bọc try/finally đảm bảo không bao giờ kẹt màn hình chờ)
   useEffect(() => {
     let cancelled = false;
 
     async function restoreOnMount() {
-      const tabSession = loadTabSession();
-      const localSession = loadLocalSession();
-
       let candidate: StoredSession | null = null;
-      if (tabSession) {
-        candidate = tabSession;
-      } else if (localSession && !initialRoomCode) {
-        const usedByAnotherTab = await isSessionActiveInOtherTab(localSession);
-        if (!usedByAnotherTab) {
-          candidate = localSession;
-        }
-      }
+      try {
+        const tabSession = loadTabSession();
+        const localSession = loadLocalSession();
 
-      if (cancelled || !candidate) {
-        if (!cancelled) setIsRestoring(false);
-        return;
-      }
-
-      if (candidate.role === 'host') {
-        const snapshot = loadHostRoomSnapshot(candidate.roomCode);
-        if (snapshot) {
-          const res = await p2pClient.restoreHostRoom(
-            snapshot,
-            candidate.playerId
-          );
-          if (!cancelled) {
-            if (res.ok) {
-              setActiveRoomSession(res.room, res.playerId, 'host');
-              if (res.notice) showToast(res.notice);
-            } else {
-              clearSession(candidate);
-            }
-            setIsRestoring(false);
+        if (tabSession) {
+          candidate = tabSession;
+        } else if (localSession && !initialRoomCode) {
+          const usedByAnotherTab = await isSessionActiveInOtherTab(localSession);
+          if (!usedByAnotherTab) {
+            candidate = localSession;
           }
+        }
+
+        if (cancelled || !candidate) {
           return;
         }
-        // Không còn snapshot host (tab đã đóng hẳn) -> dọn phiên cũ gọn gàng
-        clearSession(candidate);
-        if (!cancelled) setIsRestoring(false);
-        return;
-      }
 
-      // Guest F5 -> kết nối lại tới Host Peer cotyphu-<PIN>
-      const res = await p2pClient.reconnectGuest({
-        roomCode: candidate.roomCode,
-        playerId: candidate.playerId,
-      });
-      if (!cancelled) {
-        if (res.ok) {
-          setActiveRoomSession(res.room, res.playerId, 'guest');
-          if (res.notice) showToast(res.notice);
-        } else {
+        if (candidate.role === 'host') {
+          const snapshot = loadHostRoomSnapshot(candidate.roomCode);
+          if (snapshot) {
+            const res = await realtimeClient.restoreHostRoom(
+              snapshot,
+              candidate.playerId
+            );
+            if (!cancelled) {
+              if (res.ok) {
+                setActiveRoomSession(res.room, res.playerId, 'host');
+                if (res.notice) showToast(res.notice);
+              } else {
+                clearSession(candidate);
+              }
+            }
+            return;
+          }
+          clearSession(candidate);
+          return;
+        }
+
+        // Guest F5 -> kết nối lại kênh room:<PIN> trên Supabase Realtime
+        const res = await realtimeClient.reconnectGuest({
+          roomCode: candidate.roomCode,
+          playerId: candidate.playerId,
+        });
+        if (!cancelled) {
+          if (res.ok) {
+            setActiveRoomSession(res.room, res.playerId, 'guest');
+            if (res.notice) showToast(res.notice);
+          } else {
+            clearSession(candidate);
+          }
+        }
+      } catch {
+        if (!cancelled && candidate) {
           clearSession(candidate);
         }
-        setIsRestoring(false);
+      } finally {
+        if (!cancelled) {
+          setIsRestoring(false);
+        }
       }
     }
 
@@ -237,11 +242,11 @@ export function App() {
     activeSessionRef.current = null;
 
     setIsSubmitting(true);
-    setSubmitStatusText('Đang khởi tạo phòng P2P...');
+    setSubmitStatusText('Đang khởi tạo phòng Realtime...');
     setErrorMessage(null);
     saveProfile({ playerName: trimmed, tokenId });
 
-    const response = await p2pClient.createRoom({
+    const response = await realtimeClient.createRoom({
       playerName: trimmed,
       tokenId,
     });
@@ -275,11 +280,11 @@ export function App() {
     activeSessionRef.current = null;
 
     setIsSubmitting(true);
-    setSubmitStatusText(`Đang kết nối tới phòng ${normalizedCode} (1/3)...`);
+    setSubmitStatusText(`Đang tham gia phòng ${normalizedCode}...`);
     setErrorMessage(null);
     saveProfile({ playerName: trimmedName, tokenId });
 
-    const response = await p2pClient.joinRoom(
+    const response = await realtimeClient.joinRoom(
       {
         roomCode: normalizedCode,
         playerName: trimmedName,
@@ -288,7 +293,7 @@ export function App() {
       (attempt, maxAttempts) => {
         setSubmitStatusText(
           attempt > 1
-            ? `Đang thử kết nối lại phòng ${normalizedCode} (${attempt}/${maxAttempts})...`
+            ? `Đang chờ chủ phòng ${normalizedCode} phản hồi (${attempt}/${maxAttempts})...`
             : `Đang kết nối tới phòng ${normalizedCode}...`
         );
       }
@@ -324,7 +329,7 @@ export function App() {
 
   const handleSelectTokenInLobby = (nextTokenId: PlayerTokenId) => {
     if (!room || !playerId) return;
-    void p2pClient
+    void realtimeClient
       .emitAction('room:selectToken', {
         roomCode: room.code,
         playerId,
@@ -346,7 +351,7 @@ export function App() {
   const handleSendChat = useCallback(
     (text: string) => {
       if (!roomCode || !playerId) return;
-      void p2pClient
+      void realtimeClient
         .emitAction('room:chat', { roomCode, playerId, text })
         .then(handleActionResponse);
     },
@@ -357,7 +362,7 @@ export function App() {
     if (!room || !playerId) return;
     setIsStarting(true);
     setErrorMessage(null);
-    void p2pClient
+    void realtimeClient
       .emitAction('room:start', { roomCode: room.code, playerId })
       .then((response) => {
         setIsStarting(false);
@@ -368,7 +373,7 @@ export function App() {
   const handleAddBot = () => {
     if (!room || !playerId) return;
     setErrorMessage(null);
-    void p2pClient
+    void realtimeClient
       .emitAction('room:addBot', { roomCode: room.code, playerId })
       .then(handleActionResponse);
   };
@@ -376,7 +381,7 @@ export function App() {
   const handleRemoveBot = (botId: string) => {
     if (!room || !playerId) return;
     setErrorMessage(null);
-    void p2pClient
+    void realtimeClient
       .emitAction('room:removeBot', { roomCode: room.code, playerId, botId })
       .then(handleActionResponse);
   };
@@ -384,14 +389,14 @@ export function App() {
   const handleLeaveRoom = useCallback(() => {
     const current = activeSessionRef.current;
     if (current) {
-      void p2pClient.emitAction('room:leave', {
+      void realtimeClient.emitAction('room:leave', {
         roomCode: current.roomCode,
         playerId: current.playerId,
       });
       clearSession(current);
       activeSessionRef.current = null;
     } else {
-      p2pClient.teardown(false);
+      realtimeClient.teardown(false);
       clearSession();
     }
     setRoom(null);
@@ -404,9 +409,9 @@ export function App() {
   }, []);
 
   const gameActions: GameActions = useMemo(() => {
-    const emitSimple = (event: P2PEventName) => {
+    const emitSimple = (event: RealtimeEventName) => {
       if (!roomCode || !playerId) return;
-      void p2pClient
+      void realtimeClient
         .emitAction(event, { roomCode, playerId })
         .then(handleActionResponse);
     };
@@ -420,7 +425,7 @@ export function App() {
       tileId: number
     ) => {
       if (!roomCode || !playerId) return;
-      void p2pClient
+      void realtimeClient
         .emitAction(event, { roomCode, playerId, tileId })
         .then(handleActionResponse);
     };
@@ -439,7 +444,7 @@ export function App() {
       onUnmortgage: (tileId) => emitProperty('game:unmortgageProperty', tileId),
       onAuctionBid: (amount) => {
         if (!roomCode || !playerId) return;
-        void p2pClient
+        void realtimeClient
           .emitAction('game:auctionBid', {
             roomCode,
             playerId,
@@ -450,7 +455,7 @@ export function App() {
       onAuctionPass: () => emitSimple('game:auctionPass'),
       onProposeTrade: (draft) => {
         if (!roomCode || !playerId) return;
-        void p2pClient
+        void realtimeClient
           .emitAction('game:proposeTrade', {
             roomCode,
             playerId,
@@ -460,7 +465,7 @@ export function App() {
       },
       onRespondTrade: (tradeId, accept) => {
         if (!roomCode || !playerId) return;
-        void p2pClient
+        void realtimeClient
           .emitAction('game:respondTrade', {
             roomCode,
             playerId,
@@ -474,7 +479,7 @@ export function App() {
       onDeclareBankruptcy: () => emitSimple('game:declareBankruptcy'),
       onConvertDisconnectedToBot: (targetPlayerId) => {
         if (!roomCode || !playerId) return;
-        void p2pClient
+        void realtimeClient
           .emitAction('game:convertDisconnectedToBot', {
             roomCode,
             playerId,
@@ -484,7 +489,7 @@ export function App() {
       },
       onSkipDisconnectedTurn: (targetPlayerId) => {
         if (!roomCode || !playerId) return;
-        void p2pClient
+        void realtimeClient
           .emitAction('game:skipDisconnectedTurn', {
             roomCode,
             playerId,
@@ -506,7 +511,7 @@ export function App() {
               Đang kiểm tra phiên chơi...
             </div>
             <div className="text-xs text-slate-400">
-              Tự động khôi phục kết nối P2P vào phòng nếu có
+              Tự động khôi phục kết nối Realtime vào phòng nếu có
             </div>
           </div>
         </div>

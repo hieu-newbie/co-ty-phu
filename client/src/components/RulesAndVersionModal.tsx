@@ -656,17 +656,17 @@ export const RulesAndVersionModal = memo(function RulesAndVersionModal({
                 <div className="rounded-2xl bg-slate-800/65 border border-white/10 p-3.5 space-y-2">
                   <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-indigo-300">
                     <Radio className="w-4 h-4 shrink-0" />
-                    Kiến trúc P2P & Chống Gian Lận
+                    Kiến trúc Realtime & Chống Gian Lận
                   </div>
                   <ul className="text-xs text-slate-300 space-y-1.5 leading-relaxed">
                     <li>
-                      • <strong>Chế độ chơi:</strong> {GAME_CONFIG.MIN_PLAYERS}–{GAME_CONFIG.MAX_PLAYERS} người chơi trực tuyến qua <strong>PeerJS WebRTC P2P</strong> (mã PIN 6 ký tự) hoặc chơi đơn/nhóm kèm <strong>AI Bot</strong>.
+                      • <strong>Chế độ chơi:</strong> {GAME_CONFIG.MIN_PLAYERS}–{GAME_CONFIG.MAX_PLAYERS} người chơi trực tuyến qua <strong>Supabase Realtime (Broadcast &amp; Presence)</strong> với mã PIN 6 ký tự xuyên mọi NAT/4G/Wi-Fi, hoặc chơi kèm <strong>AI Bot</strong>.
                     </li>
                     <li>
-                      • <strong>Host-Authoritative:</strong> Máy Chủ phòng giữ toàn quyền xác thực danh tính Peer (<code>peerId → playerId</code>), đúng lượt, đủ số dư và quyền sở hữu trước khi cập nhật state.
+                      • <strong>Host-Authoritative:</strong> Máy Chủ phòng giữ toàn quyền xác thực danh tính người chơi (<code>senderKey → playerId</code>), đúng lượt, đủ số dư và quyền sở hữu trước khi phát <code>state_sync</code>.
                     </li>
                     <li>
-                      • <strong>Đồng bộ <code>stateVersion</code>:</strong> Mọi bản cập nhật đều gắn số phiên bản tăng đơn điệu giúp máy khách tự loại bỏ gói tin cũ/lệch pha, kèm lưu snapshot khôi phục khi F5.
+                      • <strong>Đồng bộ <code>stateVersion</code> &amp; Presence:</strong> Mọi bản cập nhật gắn số phiên bản tăng đơn điệu chống lệch pha; phát hiện rớt mạng tức thì qua Presence để Chủ phòng chuyển Bot AI / bỏ qua lượt.
                     </li>
                   </ul>
                 </div>

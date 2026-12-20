@@ -355,6 +355,7 @@ export type RoomErrorCode =
   | 'SIGNALING_FAILED'
   | 'PEER_NOT_FOUND'
   | 'WEBRTC_NAT_BLOCKED'
+  | 'REALTIME_CONNECT_FAILED'
   | 'CONNECTION_TIMEOUT'
   | 'HOST_RESPONSE_TIMEOUT'
   | 'UNKNOWN_ERROR';
@@ -391,6 +392,8 @@ export interface JoinRoomPayload {
   tokenId: PlayerTokenId;
   /** ID phiên tạm của tab trình duyệt giúp việc tự thử lại (retry) room:join không tạo người chơi trùng */
   clientInstanceId?: string;
+  /** ID người chơi do máy khách đề xuất để dùng trực tiếp làm Supabase Presence key */
+  preferredPlayerId?: string;
 }
 
 export interface ReconnectRoomPayload {
