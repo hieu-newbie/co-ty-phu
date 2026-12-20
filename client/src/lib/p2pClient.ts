@@ -1,9 +1,10 @@
-import Peer, { type DataConnection } from 'peerjs';
+import Peer, { type DataConnection, type PeerOptions } from 'peerjs';
 import type {
   AuctionBidPayload,
   ChatMessage,
   CreateRoomPayload,
   GameRoom,
+  HostPlayerInterventionPayload,
   JoinRoomPayload,
   PropertyActionPayload,
   ProposeTradePayload,
@@ -12,6 +13,7 @@ import type {
   RespondTradePayload,
   RoomActionResponse,
   RoomControlPayload,
+  RoomErrorCode,
   SelectTokenPayload,
   SendChatPayload,
   SimpleActionResponse,
@@ -24,13 +26,30 @@ import { clearHostRoomSnapshot, saveHostRoomSnapshot } from './storage';
 const PEER_PREFIX = 'cotyphu-';
 const HOST_LOCAL_PEER_KEY = 'host-local';
 
-const PEER_OPTIONS = {
+const HOST_OPEN_TIMEOUT_MS = 12_000;
+const GUEST_CONNECT_TIMEOUT_MS = 15_000;
+const GUEST_RPC_TIMEOUT_MS = 12_000;
+const MAX_JOIN_ATTEMPTS = 3;
+const HOST_SIGNALING_WATCHDOG_MS = 6_000;
+const GUEST_HEARTBEAT_INTERVAL_MS = 3_500;
+const GUEST_HEARTBEAT_TIMEOUT_MS = 9_000;
+
+/**
+ * Cấu hình PeerJS với nhiều máy chủ STUN dự phòng (Google + Cloudflare)
+ * và pingInterval để giữ kết nối signaling ổn định lâu dài cho máy thứ 3..6 vào phòng.
+ */
+export const PEER_OPTIONS: PeerOptions = {
   debug: 0,
+  pingInterval: 5000,
   config: {
+    iceCandidatePoolSize: 10,
     iceServers: [
       { urls: 'stun:stun.l.google.com:19302' },
       { urls: 'stun:stun1.l.google.com:19302' },
       { urls: 'stun:stun2.l.google.com:19302' },
+      { urls: 'stun:stun3.l.google.com:19302' },
+      { urls: 'stun:stun4.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' },
     ],
   },
 };
@@ -62,14 +81,19 @@ export type P2PEventName =
   | 'game:respondTrade'
   | 'game:cancelTrade'
   | 'game:settleDebt'
-  | 'game:declareBankruptcy';
+  | 'game:declareBankruptcy'
+  | 'game:convertDisconnectedToBot'
+  | 'game:skipDisconnectedTurn';
 
-type P2PRequestPacket = {
-  kind: 'request';
-  reqId: string;
-  event: P2PEventName;
-  payload: unknown;
-};
+type P2PGuestPacket =
+  | {
+      kind: 'request';
+      reqId: string;
+      event: P2PEventName;
+      payload: unknown;
+    }
+  | { kind: 'pong'; ts: number }
+  | { kind: 'bye' };
 
 type P2PHostPacket =
   | {
@@ -80,7 +104,8 @@ type P2PHostPacket =
   | { kind: 'room:updated'; room: GameRoom }
   | { kind: 'room:chatMessage'; message: ChatMessage }
   | { kind: 'game:started'; room: GameRoom }
-  | { kind: 'room:closed'; message: string };
+  | { kind: 'room:closed'; message: string }
+  | { kind: 'ping'; ts: number };
 
 export interface P2PListeners {
   onConnectionChange: (connected: boolean) => void;
@@ -90,6 +115,17 @@ export interface P2PListeners {
   onRoomClosed: (reason: string) => void;
 }
 
+export type JoinProgressCallback = (attempt: number, maxAttempts: number) => void;
+
+type ConnectAttemptResult =
+  | { ok: true; peer: Peer; conn: DataConnection }
+  | {
+      ok: false;
+      code: RoomErrorCode;
+      message: string;
+      retryable: boolean;
+    };
+
 function cloneRoom(room: GameRoom): GameRoom {
   if (typeof structuredClone === 'function') {
     return structuredClone(room);
@@ -97,15 +133,97 @@ function cloneRoom(room: GameRoom): GameRoom {
   return JSON.parse(JSON.stringify(room)) as GameRoom;
 }
 
-function makeHostPeerId(roomCode: string): string {
-  return `${PEER_PREFIX}${roomCode.trim().toUpperCase()}`;
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Chuẩn hóa mã PIN 6 ký tự (hỗ trợ cả khi người dùng dán mã có khoảng trắng, chữ thường
+ * hoặc dán nguyên link mời ?room=XXXXXX từ Zalo/Messenger).
+ */
+export function normalizeRoomPin(raw: string): string {
+  const trimmed = raw.trim();
+  const roomQueryMatch = trimmed.match(/[?&]room=([A-Za-z0-9]{1,12})/i);
+  const candidate = roomQueryMatch ? roomQueryMatch[1] : trimmed;
+  return candidate.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+}
+
+export function makeHostPeerId(roomCode: string): string {
+  return `${PEER_PREFIX}${normalizeRoomPin(roomCode)}`;
+}
+
+function classifyPeerError(
+  errType: string,
+  roomCode: string,
+  stage: 'signaling' | 'webrtc'
+): { code: RoomErrorCode; message: string; retryable: boolean } {
+  switch (errType) {
+    case 'peer-unavailable':
+      return {
+        code: 'PEER_NOT_FOUND',
+        message: `Không tìm thấy phòng "${roomCode}" hoặc Chủ phòng đã thoát / chưa kết nối mạng P2P [ERR_PEER_UNAVAILABLE].`,
+        retryable: true, // Thử lại 1 nhịp phòng trường hợp Host vừa reconnect signaling
+      };
+    case 'network':
+    case 'server-error':
+    case 'socket-error':
+    case 'socket-closed':
+    case 'ssl-unavailable':
+      return {
+        code: 'SIGNALING_FAILED',
+        message: `Không kết nối được máy chủ tín hiệu PeerJS (kiểm tra mạng hoặc VPN/tường lửa) [ERR_SIGNALING:${errType}].`,
+        retryable: true,
+      };
+    case 'webrtc':
+      return {
+        code: 'WEBRTC_NAT_BLOCKED',
+        message:
+          'Bị chặn kết nối WebRTC/NAT giữa 2 mạng. Hãy thử đổi sang cùng Wi-Fi hoặc tắt VPN/4G đối xứng [ERR_WEBRTC_NAT].',
+        retryable: true,
+      };
+    case 'browser-incompatible':
+      return {
+        code: 'WEBRTC_NAT_BLOCKED',
+        message:
+          'Trình duyệt hiện tại không hỗ trợ đầy đủ WebRTC P2P. Vui lòng mở bằng Chrome, Safari hoặc Edge [ERR_BROWSER_WEBRTC].',
+        retryable: false,
+      };
+    case 'invalid-id':
+      return {
+        code: 'INVALID_ROOM_CODE',
+        message: `Mã phòng "${roomCode}" không hợp lệ [ERR_INVALID_PIN].`,
+        retryable: false,
+      };
+    default:
+      if (stage === 'signaling') {
+        return {
+          code: 'SIGNALING_FAILED',
+          message: `Lỗi kết nối máy chủ tín hiệu PeerJS (${errType || 'unknown'}) [ERR_SIGNALING].`,
+          retryable: true,
+        };
+      }
+      return {
+        code: 'WEBRTC_NAT_BLOCKED',
+        message: `Không thể thiết lập kênh dữ liệu P2P tới phòng "${roomCode}" (${errType || 'webrtc'}) [ERR_WEBRTC_CONN].`,
+        retryable: true,
+      };
+  }
 }
 
 export class P2PGameClient {
   private mode: 'idle' | 'host' | 'guest' = 'idle';
   private peer: Peer | null = null;
   private hostConn: DataConnection | null = null;
+
+  // Host quản lý chính xác từng DataConnection theo peerId, hàng đợi gửi & heartbeat sống
   private readonly guestConns = new Map<string, DataConnection>();
+  private readonly guestLastSeenAt = new Map<string, number>();
+  private readonly guestDropHandlers = new Map<string, () => void>();
+  private readonly connOutboundQueues = new WeakMap<
+    DataConnection,
+    P2PHostPacket[]
+  >();
+
   private readonly pendingRequests = new Map<
     string,
     {
@@ -116,15 +234,38 @@ export class P2PGameClient {
 
   private readonly roomManager = new HostRoomManager();
   private readonly botController: BotController;
+  private readonly clientInstanceId = randomUUID();
   private listeners: P2PListeners | null = null;
   private currentRoomCode: string | null = null;
   private currentPlayerId: string | null = null;
   private lastAppliedStateVersion = 0;
   private intentionalClose = false;
   private guestReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private hostSignalingWatchdog: ReturnType<typeof setInterval> | null = null;
+  private hostHeartbeatInterval: ReturnType<typeof setInterval> | null = null;
+  private hostReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private hostReconnectAttempts = 0;
+  private hostReopeningSignaling = false;
 
   constructor() {
     this.botController = new BotController(this.roomManager.gameEngine);
+
+    // Gửi gói `bye` ngay khi tab Khách đóng/F5 để Chủ phòng phát hiện mất kết nối tức thì (< 200ms)
+    if (typeof window !== 'undefined') {
+      const notifyGuestBye = () => {
+        if (this.mode === 'guest' && this.hostConn?.open) {
+          try {
+            const byePacket: P2PGuestPacket = { kind: 'bye' };
+            this.hostConn.send(byePacket);
+            this.hostConn.close();
+          } catch {
+            // ignore during page unload
+          }
+        }
+      };
+      window.addEventListener('pagehide', notifyGuestBye);
+      window.addEventListener('beforeunload', notifyGuestBye);
+    }
   }
 
   public setListeners(listeners: P2PListeners | null): void {
@@ -142,21 +283,79 @@ export class P2PGameClient {
     }
   }
 
-  private rejectAllPendingRequests(message: string): void {
+  private clearHostSignalingTimers(): void {
+    if (this.hostSignalingWatchdog) {
+      clearInterval(this.hostSignalingWatchdog);
+      this.hostSignalingWatchdog = null;
+    }
+    if (this.hostHeartbeatInterval) {
+      clearInterval(this.hostHeartbeatInterval);
+      this.hostHeartbeatInterval = null;
+    }
+    if (this.hostReconnectTimer) {
+      clearTimeout(this.hostReconnectTimer);
+      this.hostReconnectTimer = null;
+    }
+    this.hostReconnectAttempts = 0;
+    this.hostReopeningSignaling = false;
+  }
+
+  private rejectAllPendingRequests(
+    message: string,
+    code: RoomErrorCode = 'UNKNOWN_ERROR'
+  ): void {
     for (const [reqId, entry] of this.pendingRequests.entries()) {
       clearTimeout(entry.timer);
       entry.resolve({
         ok: false,
-        code: 'UNKNOWN_ERROR',
+        code,
         message,
       });
       this.pendingRequests.delete(reqId);
     }
   }
 
+  /**
+   * Gửi gói tin an toàn từ Host -> Guest:
+   * Nếu DataChannel trên máy Host chưa kịp chuyển sang `conn.open === true` (race condition phổ biến trên PeerJS),
+   * gói tin được đưa vào hàng đợi và đẩy ra ngay khi `conn.on('open')` kích hoạt, tuyệt đối không làm rơi gói `room:join`!
+   */
+  private safeSendToGuest(conn: DataConnection, packet: P2PHostPacket): void {
+    if (conn.open) {
+      try {
+        conn.send(packet);
+        return;
+      } catch {
+        // Fallback enqueue if channel was still transitioning
+      }
+    }
+
+    const queue = this.connOutboundQueues.get(conn) ?? [];
+    if (queue.length < 32) {
+      queue.push(packet);
+      this.connOutboundQueues.set(conn, queue);
+    }
+  }
+
+  private flushGuestQueue(conn: DataConnection): void {
+    if (!conn.open) return;
+    const queue = this.connOutboundQueues.get(conn);
+    if (!queue || queue.length === 0) return;
+    this.connOutboundQueues.delete(conn);
+    for (const packet of queue) {
+      if (!conn.open) break;
+      try {
+        conn.send(packet);
+      } catch {
+        // ignore send error on closing channel
+      }
+    }
+  }
+
   public teardown(notifyGuestsClosed = false): void {
     this.intentionalClose = true;
     this.clearGuestReconnectTimer();
+    this.clearHostSignalingTimers();
     this.rejectAllPendingRequests('Kết nối đã đóng.');
 
     if (this.mode === 'host') {
@@ -190,6 +389,8 @@ export class P2PGameClient {
       }
     }
     this.guestConns.clear();
+    this.guestLastSeenAt.clear();
+    this.guestDropHandlers.clear();
 
     if (this.hostConn) {
       try {
@@ -217,12 +418,14 @@ export class P2PGameClient {
   }
 
   // ==========================================================================
-  // CHỦ PHÒNG (HOST): Tạo phòng, mở Peer cotyphu-<PIN>, xử lý toàn bộ Engine
+  // CHỦ PHÒNG (HOST): Mở Peer cotyphu-<PIN>, giữ tín hiệu sống & quản lý 2–6 người
   // ==========================================================================
 
   private openHostPeer(
     roomCode: string
-  ): Promise<{ ok: true; peer: Peer } | { ok: false; code: string; message: string }> {
+  ): Promise<
+    { ok: true; peer: Peer } | { ok: false; code: string; message: string }
+  > {
     return new Promise((resolve) => {
       let settled = false;
       const peerId = makeHostPeerId(roomCode);
@@ -231,12 +434,18 @@ export class P2PGameClient {
       const timeout = setTimeout(() => {
         if (settled) return;
         settled = true;
+        try {
+          peer.destroy();
+        } catch {
+          // ignore
+        }
         resolve({
           ok: false,
           code: 'timeout',
-          message: 'Không thể kết nối máy chủ tín hiệu P2P lúc này.',
+          message:
+            'Không thể kết nối máy chủ tín hiệu PeerJS lúc này [ERR_SIGNALING_TIMEOUT].',
         });
-      }, 6500);
+      }, HOST_OPEN_TIMEOUT_MS);
 
       peer.on('open', () => {
         if (settled) return;
@@ -265,42 +474,153 @@ export class P2PGameClient {
     });
   }
 
-  private attachHostPeerHandlers(peer: Peer): void {
-    this.peer = peer;
+  private scheduleHostSignalingReconnect(): void {
+    if (this.intentionalClose || this.mode !== 'host') return;
+    if (this.hostReconnectTimer) return;
 
-    peer.on('connection', (conn) => {
-      this.guestConns.set(conn.peer, conn);
+    const delayMs = Math.min(
+      10_000,
+      1500 * Math.pow(1.6, Math.min(this.hostReconnectAttempts, 5))
+    );
+    this.hostReconnectAttempts += 1;
 
-      conn.on('data', (raw) => {
-        const packet = raw as Partial<P2PRequestPacket> | null;
-        if (!packet || packet.kind !== 'request' || !packet.reqId || !packet.event) {
-          return;
+    this.hostReconnectTimer = setTimeout(() => {
+      this.hostReconnectTimer = null;
+      if (this.intentionalClose || this.mode !== 'host') return;
+
+      if (this.peer && !this.peer.destroyed && this.peer.disconnected) {
+        try {
+          this.peer.reconnect();
+        } catch {
+          // Nếu reconnect không được -> watchdog sẽ mở lại Peer mới
         }
-        const response = this.handleAuthoritativeRequest(
-          conn.peer,
-          packet.event,
-          packet.payload
-        );
-        if (conn.open) {
-          const reply: P2PHostPacket = {
-            kind: 'response',
-            reqId: packet.reqId,
-            response,
-          };
+        return;
+      }
+
+      if (!this.peer || this.peer.destroyed) {
+        void this.reopenHostSignalingPeer();
+      }
+    }, delayMs);
+  }
+
+  private async reopenHostSignalingPeer(): Promise<void> {
+    if (
+      this.intentionalClose ||
+      this.mode !== 'host' ||
+      !this.currentRoomCode ||
+      this.hostReopeningSignaling
+    ) {
+      return;
+    }
+
+    this.hostReopeningSignaling = true;
+    const roomCode = this.currentRoomCode;
+    try {
+      const res = await this.openHostPeer(roomCode);
+      if (
+        res.ok &&
+        !this.intentionalClose &&
+        this.mode === 'host' &&
+        this.currentRoomCode === roomCode
+      ) {
+        this.hostReconnectAttempts = 0;
+        this.attachHostPeerHandlers(res.peer);
+      } else if (!res.ok) {
+        this.scheduleHostSignalingReconnect();
+      }
+    } finally {
+      this.hostReopeningSignaling = false;
+    }
+  }
+
+  private startHostSignalingWatchdog(): void {
+    this.clearHostSignalingTimers();
+    this.hostSignalingWatchdog = setInterval(() => {
+      if (this.intentionalClose || this.mode !== 'host') return;
+      if (!this.peer || this.peer.destroyed) {
+        void this.reopenHostSignalingPeer();
+      } else if (this.peer.disconnected) {
+        this.scheduleHostSignalingReconnect();
+      }
+    }, HOST_SIGNALING_WATCHDOG_MS);
+
+    // Heartbeat WebRTC DataChannel (3.5s/lần): phát hiện khách rớt mạng đột ngột hoặc đóng tab <= 9 giây
+    this.hostHeartbeatInterval = setInterval(() => {
+      if (this.intentionalClose || this.mode !== 'host') return;
+      const now = Date.now();
+      const pingPacket: P2PHostPacket = { kind: 'ping', ts: now };
+
+      for (const [remotePeerId, conn] of Array.from(this.guestConns.entries())) {
+        const lastSeen = this.guestLastSeenAt.get(remotePeerId) ?? now;
+        if (now - lastSeen > GUEST_HEARTBEAT_TIMEOUT_MS) {
+          const drop = this.guestDropHandlers.get(remotePeerId);
           try {
-            conn.send(reply);
+            conn.close();
           } catch {
             // ignore
           }
+          drop?.();
+          continue;
         }
-      });
+        if (conn.open) {
+          try {
+            conn.send(pingPacket);
+          } catch {
+            const drop = this.guestDropHandlers.get(remotePeerId);
+            drop?.();
+          }
+        }
+      }
+    }, GUEST_HEARTBEAT_INTERVAL_MS);
+  }
+
+  private attachHostPeerHandlers(peer: Peer): void {
+    if (this.peer && this.peer !== peer && !this.peer.destroyed) {
+      try {
+        this.peer.destroy();
+      } catch {
+        // ignore
+      }
+    }
+    this.peer = peer;
+
+    peer.on('open', () => {
+      this.hostReconnectAttempts = 0;
+    });
+
+    peer.on('connection', (conn) => {
+      const remotePeerId = conn.peer;
+      const previousConn = this.guestConns.get(remotePeerId);
+      if (previousConn && previousConn !== conn) {
+        try {
+          previousConn.close();
+        } catch {
+          // ignore stale connection close error
+        }
+      }
+      this.guestConns.set(remotePeerId, conn);
+      this.guestLastSeenAt.set(remotePeerId, Date.now());
+
+      let dropped = false;
+      let iceCleanup: (() => void) | null = null;
 
       const handleDrop = () => {
-        if (this.guestConns.get(conn.peer) === conn) {
-          this.guestConns.delete(conn.peer);
+        if (dropped) return;
+        dropped = true;
+        iceCleanup?.();
+        iceCleanup = null;
+        this.connOutboundQueues.delete(conn);
+
+        // Chỉ xử lý rớt kết nối nếu đây vẫn là kết nối hiện hành của remotePeerId
+        if (this.guestConns.get(remotePeerId) !== conn) {
+          return;
         }
+        this.guestConns.delete(remotePeerId);
+        this.guestLastSeenAt.delete(remotePeerId);
+        this.guestDropHandlers.delete(remotePeerId);
         if (this.mode !== 'host') return;
-        const result = this.roomManager.handleDisconnect(conn.peer);
+
+        const result = this.roomManager.handleDisconnect(remotePeerId);
         if (result) {
           this.broadcastRoomFromHost(result.room);
           if (result.systemMessage) {
@@ -309,16 +629,97 @@ export class P2PGameClient {
         }
       };
 
+      this.guestDropHandlers.set(remotePeerId, handleDrop);
+
+      const pc = (conn as unknown as { peerConnection?: RTCPeerConnection })
+        .peerConnection;
+      if (pc) {
+        const onIceStateChange = () => {
+          if (
+            pc.iceConnectionState === 'failed' ||
+            pc.iceConnectionState === 'closed'
+          ) {
+            handleDrop();
+          }
+        };
+        pc.addEventListener('iceconnectionstatechange', onIceStateChange);
+        iceCleanup = () =>
+          pc.removeEventListener('iceconnectionstatechange', onIceStateChange);
+      }
+
+      conn.on('open', () => {
+        if (this.guestConns.get(remotePeerId) !== conn) return;
+        this.guestLastSeenAt.set(remotePeerId, Date.now());
+        this.flushGuestQueue(conn);
+
+        // Đẩy ngay snapshot mới nhất nếu Peer này đã gắn với người chơi trong phòng
+        const boundRoom = this.roomManager.getRoomForPeer(remotePeerId);
+        if (boundRoom) {
+          this.safeSendToGuest(conn, {
+            kind: 'room:updated',
+            room: cloneRoom(boundRoom),
+          });
+        }
+      });
+
+      conn.on('data', (raw) => {
+        if (this.guestConns.get(remotePeerId) !== conn) return;
+        this.guestLastSeenAt.set(remotePeerId, Date.now());
+        const packet = raw as Partial<P2PGuestPacket> | null;
+        if (!packet || typeof packet !== 'object' || !('kind' in packet)) {
+          return;
+        }
+        if (packet.kind === 'pong') {
+          return;
+        }
+        if (packet.kind === 'bye') {
+          handleDrop();
+          return;
+        }
+        if (packet.kind !== 'request' || !packet.reqId || !packet.event) {
+          return;
+        }
+        const response = this.handleAuthoritativeRequest(
+          remotePeerId,
+          packet.event,
+          packet.payload
+        );
+        const reply: P2PHostPacket = {
+          kind: 'response',
+          reqId: packet.reqId,
+          response,
+        };
+        this.safeSendToGuest(conn, reply);
+      });
+
       conn.on('close', handleDrop);
       conn.on('error', handleDrop);
     });
 
     peer.on('disconnected', () => {
       if (this.intentionalClose || this.mode !== 'host') return;
-      try {
-        peer.reconnect();
-      } catch {
-        // ignore
+      this.scheduleHostSignalingReconnect();
+    });
+
+    peer.on('close', () => {
+      if (this.intentionalClose || this.mode !== 'host') return;
+      if (this.peer === peer) {
+        this.peer = null;
+      }
+      this.scheduleHostSignalingReconnect();
+    });
+
+    peer.on('error', (err) => {
+      if (this.intentionalClose || this.mode !== 'host') return;
+      const errType = (err as { type?: string }).type ?? '';
+      if (
+        errType === 'network' ||
+        errType === 'server-error' ||
+        errType === 'socket-error' ||
+        errType === 'socket-closed' ||
+        errType === 'disconnected'
+      ) {
+        this.scheduleHostSignalingReconnect();
       }
     });
   }
@@ -330,13 +731,7 @@ export class P2PGameClient {
 
     const packet: P2PHostPacket = { kind: 'room:updated', room: snapshot };
     for (const conn of this.guestConns.values()) {
-      if (conn.open) {
-        try {
-          conn.send(packet);
-        } catch {
-          // ignore
-        }
-      }
+      this.safeSendToGuest(conn, packet);
     }
 
     this.listeners?.onRoomUpdated(snapshot);
@@ -346,13 +741,7 @@ export class P2PGameClient {
   private broadcastChatFromHost(message: ChatMessage): void {
     const packet: P2PHostPacket = { kind: 'room:chatMessage', message };
     for (const conn of this.guestConns.values()) {
-      if (conn.open) {
-        try {
-          conn.send(packet);
-        } catch {
-          // ignore
-        }
-      }
+      this.safeSendToGuest(conn, packet);
     }
     this.listeners?.onChatMessage(message);
   }
@@ -363,18 +752,14 @@ export class P2PGameClient {
     saveHostRoomSnapshot(snapshot);
     const packet: P2PHostPacket = { kind: 'game:started', room: snapshot };
     for (const conn of this.guestConns.values()) {
-      if (conn.open) {
-        try {
-          conn.send(packet);
-        } catch {
-          // ignore
-        }
-      }
+      this.safeSendToGuest(conn, packet);
     }
     this.listeners?.onGameStarted(snapshot);
   }
 
-  public async createRoom(payload: CreateRoomPayload): Promise<RoomActionResponse> {
+  public async createRoom(
+    payload: CreateRoomPayload
+  ): Promise<RoomActionResponse> {
     this.teardown(false);
     this.intentionalClose = false;
 
@@ -387,7 +772,6 @@ export class P2PGameClient {
       };
     }
 
-    // Thử đăng ký mã PIN duy nhất trên PeerJS signaling server (tối đa 3 lần nếu trùng ID)
     let chosenCode = generateRoomPin();
     let openedPeer: Peer | null = null;
     let p2pNotice: string | undefined;
@@ -402,9 +786,8 @@ export class P2PGameClient {
         chosenCode = generateRoomPin();
         continue;
       }
-      // Nếu mất mạng / signaling tạm bận -> vẫn tạo phòng cục bộ chơi với Bot được ngay!
       p2pNotice =
-        'Đã tạo phòng cục bộ (chơi ngay với Bot). Kết nối P2P đang tạm gián đoạn.';
+        'Đã tạo phòng cục bộ (chơi ngay với Bot). Kết nối P2P sẽ tự thử nối lại nền [ERR_SIGNALING].';
       break;
     }
 
@@ -427,6 +810,7 @@ export class P2PGameClient {
     if (openedPeer) {
       this.attachHostPeerHandlers(openedPeer);
     }
+    this.startHostSignalingWatchdog();
 
     const snapshot = cloneRoom(response.room);
     saveHostRoomSnapshot(snapshot);
@@ -471,6 +855,7 @@ export class P2PGameClient {
     if (openRes.ok) {
       this.attachHostPeerHandlers(openRes.peer);
     }
+    this.startHostSignalingWatchdog();
 
     if (restored.status === 'playing') {
       this.roomManager.gameEngine.resumeStalledTimers(
@@ -496,28 +881,28 @@ export class P2PGameClient {
   }
 
   // ==========================================================================
-  // KHÁCH (GUEST): Kết nối P2P trực tiếp tới cotyphu-<PIN> của Chủ phòng
+  // KHÁCH (GUEST): Đợi peer.open -> connect JSON reliable -> Retry 3x & 15s timeout
   // ==========================================================================
 
-  private connectToHostPeer(
-    roomCode: string
-  ): Promise<
-    { ok: true; peer: Peer; conn: DataConnection } | { ok: false; message: string }
-  > {
+  private connectToHostPeerOnce(
+    roomCode: string,
+    timeoutMs = GUEST_CONNECT_TIMEOUT_MS
+  ): Promise<ConnectAttemptResult> {
     return new Promise((resolve) => {
       let settled = false;
-      const targetPeerId = makeHostPeerId(roomCode);
+      let stage: 'signaling' | 'webrtc' = 'signaling';
+      const normalizedCode = normalizeRoomPin(roomCode);
+      const targetPeerId = makeHostPeerId(normalizedCode);
       const peer = new Peer(PEER_OPTIONS);
       let activeConn: DataConnection | null = null;
+      let iceCleanup: (() => void) | null = null;
 
-      const finish = (
-        result:
-          | { ok: true; peer: Peer; conn: DataConnection }
-          | { ok: false; message: string }
-      ) => {
+      const finish = (result: ConnectAttemptResult) => {
         if (settled) return;
         settled = true;
         clearTimeout(timeout);
+        iceCleanup?.();
+        iceCleanup = null;
         if (!result.ok) {
           try {
             activeConn?.close();
@@ -534,45 +919,137 @@ export class P2PGameClient {
       };
 
       const timeout = setTimeout(() => {
-        finish({
-          ok: false,
-          message: `Không tìm thấy phòng "${roomCode}" hoặc chủ phòng không phản hồi. Vui lòng kiểm tra lại mã PIN.`,
-        });
-      }, 9500);
+        if (stage === 'signaling') {
+          finish({
+            ok: false,
+            code: 'SIGNALING_FAILED',
+            message:
+              'Không kết nối được máy chủ tín hiệu PeerJS (quá thời gian 15 giây) [ERR_SIGNALING_TIMEOUT].',
+            retryable: true,
+          });
+        } else {
+          finish({
+            ok: false,
+            code: 'CONNECTION_TIMEOUT',
+            message: `Không nhận được phản hồi WebRTC từ phòng "${normalizedCode}" sau 15 giây (có thể bị chặn NAT/Tường lửa hoặc Chủ phòng đã thoát) [ERR_TIMEOUT].`,
+            retryable: true,
+          });
+        }
+      }, timeoutMs);
 
+      // Chỉ gọi peer.connect() SAU KHI peer đã phát sự kiện `open` hoàn toàn
       peer.on('open', () => {
         if (settled) return;
-        const conn = peer.connect(targetPeerId, { reliable: true });
+        stage = 'webrtc';
+
+        let conn: DataConnection;
+        try {
+          conn = peer.connect(targetPeerId, {
+            reliable: true,
+            serialization: 'json',
+          });
+        } catch {
+          finish({
+            ok: false,
+            code: 'WEBRTC_NAT_BLOCKED',
+            message: `Không thể khởi tạo kết nối WebRTC tới phòng "${normalizedCode}" [ERR_WEBRTC_INIT].`,
+            retryable: true,
+          });
+          return;
+        }
+
         activeConn = conn;
+
+        const pc = (conn as unknown as { peerConnection?: RTCPeerConnection })
+          .peerConnection;
+        if (pc) {
+          const onIceChange = () => {
+            if (pc.iceConnectionState === 'failed') {
+              finish({
+                ok: false,
+                code: 'WEBRTC_NAT_BLOCKED',
+                message:
+                  'Bị chặn WebRTC/NAT giữa 2 mạng (ICE failed). Hãy thử tắt VPN hoặc chuyển sang mạng Wi-Fi khác [ERR_WEBRTC_NAT].',
+                retryable: true,
+              });
+            }
+          };
+          pc.addEventListener('iceconnectionstatechange', onIceChange);
+          iceCleanup = () =>
+            pc.removeEventListener('iceconnectionstatechange', onIceChange);
+        }
 
         conn.on('open', () => {
           finish({ ok: true, peer, conn });
         });
 
-        conn.on('error', () => {
-          finish({
-            ok: false,
-            message: `Không thể kết nối tới phòng "${roomCode}". Vui lòng thử lại.`,
-          });
+        conn.on('error', (err) => {
+          const errType = (err as { type?: string })?.type ?? 'webrtc';
+          const classified = classifyPeerError(errType, normalizedCode, 'webrtc');
+          finish({ ok: false, ...classified });
+        });
+
+        conn.on('close', () => {
+          if (!settled) {
+            finish({
+              ok: false,
+              code: 'WEBRTC_NAT_BLOCKED',
+              message: `Kênh kết nối tới phòng "${normalizedCode}" bị đóng đột ngột trước khi hoàn tất bắt tay [ERR_CONN_CLOSED].`,
+              retryable: true,
+            });
+          }
         });
       });
 
       peer.on('error', (err) => {
-        const errType = (err as { type?: string }).type ?? '';
-        if (errType === 'peer-unavailable') {
-          finish({
-            ok: false,
-            message: `Không tìm thấy phòng "${roomCode}". Vui lòng kiểm tra lại mã PIN hoặc chắc chắn chủ phòng đang mở phòng.`,
-          });
-          return;
-        }
-        finish({
-          ok: false,
-          message:
-            'Không thể kết nối mạng P2P (WebRTC). Vui lòng kiểm tra kết nối internet và thử lại.',
-        });
+        const errType = (err as { type?: string }).type ?? 'unknown';
+        const classified = classifyPeerError(errType, normalizedCode, stage);
+        finish({ ok: false, ...classified });
       });
     });
+  }
+
+  private async connectToHostWithRetries(
+    roomCode: string,
+    maxAttempts: number,
+    onProgress?: JoinProgressCallback
+  ): Promise<ConnectAttemptResult> {
+    let lastError: ConnectAttemptResult = {
+      ok: false,
+      code: 'CONNECTION_TIMEOUT',
+      message: `Không thể kết nối tới phòng "${roomCode}" [ERR_TIMEOUT].`,
+      retryable: false,
+    };
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      if (this.intentionalClose) {
+        return {
+          ok: false,
+          code: 'UNKNOWN_ERROR',
+          message: 'Đã hủy kết nối.',
+          retryable: false,
+        };
+      }
+
+      onProgress?.(attempt, maxAttempts);
+      const res = await this.connectToHostPeerOnce(
+        roomCode,
+        GUEST_CONNECT_TIMEOUT_MS
+      );
+      if (res.ok) return res;
+      lastError = res;
+
+      // Nếu peer-unavailable ở lần thử thứ 2 liên tiếp thì phòng thật sự không tồn tại -> dừng sớm
+      if (!res.retryable || (res.code === 'PEER_NOT_FOUND' && attempt >= 2)) {
+        break;
+      }
+
+      if (attempt < maxAttempts) {
+        await sleep(900 * attempt);
+      }
+    }
+
+    return lastError;
   }
 
   private attachGuestConnectionHandlers(
@@ -599,7 +1076,10 @@ export class P2PGameClient {
         }
         case 'room:updated': {
           const incomingVersion = packet.room.stateVersion ?? 0;
-          if (incomingVersion > 0 && incomingVersion < this.lastAppliedStateVersion) {
+          if (
+            incomingVersion > 0 &&
+            incomingVersion < this.lastAppliedStateVersion
+          ) {
             break;
           }
           if (incomingVersion > this.lastAppliedStateVersion) {
@@ -624,19 +1104,36 @@ export class P2PGameClient {
           this.teardown(false);
           this.listeners?.onRoomClosed(packet.message);
           break;
+        case 'ping': {
+          if (conn.open) {
+            const pongPacket: P2PGuestPacket = { kind: 'pong', ts: packet.ts };
+            try {
+              conn.send(pongPacket);
+            } catch {
+              // ignore
+            }
+          }
+          break;
+        }
       }
     });
 
-    conn.on('close', () => {
+    const handleHostDisconnect = () => {
       if (this.intentionalClose || this.mode !== 'guest') return;
+      if (this.hostConn !== conn) return;
       this.listeners?.onConnectionChange(false);
-      this.rejectAllPendingRequests('Mất kết nối tới chủ phòng...');
-      // Thử kết nối lại tự động (trường hợp chủ phòng vừa F5)
+      this.rejectAllPendingRequests(
+        'Mất kết nối tới chủ phòng... Đang tự động nối lại.',
+        'CONNECTION_TIMEOUT'
+      );
       if (this.currentPlayerId) {
         const pid = this.currentPlayerId;
         this.scheduleGuestAutoReconnect(roomCode, pid, 1);
       }
-    });
+    };
+
+    conn.on('close', handleHostDisconnect);
+    conn.on('error', handleHostDisconnect);
   }
 
   private scheduleGuestAutoReconnect(
@@ -645,10 +1142,10 @@ export class P2PGameClient {
     attempt: number
   ): void {
     this.clearGuestReconnectTimer();
-    if (attempt > 4 || this.intentionalClose) {
+    if (attempt > 5 || this.intentionalClose) {
       this.teardown(false);
       this.listeners?.onRoomClosed(
-        'Mất kết nối tới chủ phòng. Phòng chơi có thể đã đóng.'
+        'Mất kết nối tới chủ phòng quá lâu. Phòng chơi có thể đã đóng [ERR_HOST_DISCONNECTED].'
       );
       return;
     }
@@ -661,7 +1158,7 @@ export class P2PGameClient {
       } else {
         this.scheduleGuestAutoReconnect(roomCode, playerId, attempt + 1);
       }
-    }, 1800);
+    }, 1800 * Math.min(attempt, 3));
   }
 
   private sendGuestRequest<T extends RoomActionResponse | SimpleActionResponse>(
@@ -671,8 +1168,8 @@ export class P2PGameClient {
     if (!this.hostConn || !this.hostConn.open) {
       return Promise.resolve({
         ok: false,
-        code: 'UNKNOWN_ERROR',
-        message: 'Chưa kết nối tới chủ phòng.',
+        code: 'CONNECTION_TIMEOUT',
+        message: 'Chưa kết nối tới chủ phòng [ERR_NOT_CONNECTED].',
       } as T);
     }
 
@@ -682,10 +1179,11 @@ export class P2PGameClient {
         this.pendingRequests.delete(reqId);
         resolve({
           ok: false,
-          code: 'UNKNOWN_ERROR',
-          message: 'Yêu cầu quá thời gian chờ phản hồi từ chủ phòng.',
+          code: 'HOST_RESPONSE_TIMEOUT',
+          message:
+            'Đã kết nối tới phòng nhưng Chủ phòng không phản hồi yêu cầu (timeout) [ERR_RPC_TIMEOUT].',
         } as T);
-      }, 7000);
+      }, GUEST_RPC_TIMEOUT_MS);
 
       this.pendingRequests.set(reqId, {
         resolve: resolve as (
@@ -694,7 +1192,7 @@ export class P2PGameClient {
         timer,
       });
 
-      const packet: P2PRequestPacket = {
+      const packet: P2PGuestPacket = {
         kind: 'request',
         reqId,
         event,
@@ -707,57 +1205,122 @@ export class P2PGameClient {
         this.pendingRequests.delete(reqId);
         resolve({
           ok: false,
-          code: 'UNKNOWN_ERROR',
-          message: 'Không thể gửi dữ liệu tới chủ phòng.',
+          code: 'WEBRTC_NAT_BLOCKED',
+          message: 'Không thể gửi dữ liệu tới chủ phòng [ERR_SEND_FAILED].',
         } as T);
       }
     });
   }
 
-  public async joinRoom(payload: JoinRoomPayload): Promise<RoomActionResponse> {
+  public async joinRoom(
+    payload: JoinRoomPayload,
+    onProgress?: JoinProgressCallback
+  ): Promise<RoomActionResponse> {
     this.teardown(false);
     this.intentionalClose = false;
 
-    const normalizedCode = payload.roomCode
-      .trim()
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, '');
-
+    const normalizedCode = normalizeRoomPin(payload.roomCode);
     if (normalizedCode.length !== 6) {
       return {
         ok: false,
         code: 'INVALID_ROOM_CODE',
-        message: 'Mã PIN phòng phải gồm đúng 6 ký tự.',
+        message: 'Mã PIN phòng phải gồm đúng 6 ký tự [ERR_INVALID_PIN].',
       };
     }
 
-    const connRes = await this.connectToHostPeer(normalizedCode);
-    if (!connRes.ok) {
+    const trimmedName = payload.playerName.trim();
+    if (trimmedName.length < 2 || trimmedName.length > 20) {
       return {
         ok: false,
-        code: 'ROOM_NOT_FOUND',
-        message: connRes.message,
+        code: 'INVALID_NAME',
+        message: 'Tên hiển thị phải từ 2 đến 20 ký tự.',
       };
     }
 
-    this.mode = 'guest';
-    this.attachGuestConnectionHandlers(connRes.peer, connRes.conn, normalizedCode);
+    // Tự động thử kết nối lại tối đa 3 lần (bao gồm cả trường hợp kênh mở nhưng RPC timeout)
+    let lastError: RoomActionResponse = {
+      ok: false,
+      code: 'CONNECTION_TIMEOUT',
+      message: `Không thể tham gia phòng "${normalizedCode}" [ERR_TIMEOUT].`,
+    };
 
-    const response = await this.sendGuestRequest<RoomActionResponse>('room:join', {
-      ...payload,
-      roomCode: normalizedCode,
-    });
+    for (let round = 1; round <= MAX_JOIN_ATTEMPTS; round += 1) {
+      if (this.intentionalClose) {
+        return {
+          ok: false,
+          code: 'UNKNOWN_ERROR',
+          message: 'Đã hủy tham gia phòng.',
+        };
+      }
 
-    if (!response.ok) {
+      onProgress?.(round, MAX_JOIN_ATTEMPTS);
+      const connRes = await this.connectToHostPeerOnce(
+        normalizedCode,
+        GUEST_CONNECT_TIMEOUT_MS
+      );
+
+      if (!connRes.ok) {
+        lastError = {
+          ok: false,
+          code: connRes.code,
+          message: connRes.message,
+        };
+        if (
+          !connRes.retryable ||
+          (connRes.code === 'PEER_NOT_FOUND' && round >= 2)
+        ) {
+          return lastError;
+        }
+        if (round < MAX_JOIN_ATTEMPTS) {
+          await sleep(900 * round);
+        }
+        continue;
+      }
+
+      this.mode = 'guest';
+      this.attachGuestConnectionHandlers(
+        connRes.peer,
+        connRes.conn,
+        normalizedCode
+      );
+
+      const response = await this.sendGuestRequest<RoomActionResponse>(
+        'room:join',
+        {
+          ...payload,
+          playerName: trimmedName,
+          roomCode: normalizedCode,
+          clientInstanceId: payload.clientInstanceId ?? this.clientInstanceId,
+        }
+      );
+
+      if (response.ok) {
+        this.currentRoomCode = response.room.code;
+        this.currentPlayerId = response.playerId;
+        this.lastAppliedStateVersion = response.room.stateVersion ?? 0;
+        this.listeners?.onConnectionChange(true);
+        return response;
+      }
+
       this.teardown(false);
-      return response;
+      this.intentionalClose = false;
+      lastError = response;
+
+      // Chỉ thử lại nếu lỗi do timeout mạng tạm thời, KHÔNG thử lại nếu phòng đầy / đã bắt đầu
+      if (
+        response.code !== 'HOST_RESPONSE_TIMEOUT' &&
+        response.code !== 'CONNECTION_TIMEOUT' &&
+        response.code !== 'WEBRTC_NAT_BLOCKED'
+      ) {
+        return response;
+      }
+
+      if (round < MAX_JOIN_ATTEMPTS) {
+        await sleep(900 * round);
+      }
     }
 
-    this.currentRoomCode = response.room.code;
-    this.currentPlayerId = response.playerId;
-    this.lastAppliedStateVersion = response.room.stateVersion ?? 0;
-    this.listeners?.onConnectionChange(true);
-    return response;
+    return lastError;
   }
 
   public async reconnectGuest(
@@ -766,12 +1329,16 @@ export class P2PGameClient {
     this.teardown(false);
     this.intentionalClose = false;
 
-    const normalizedCode = payload.roomCode
-      .trim()
-      .toUpperCase()
-      .replace(/[^A-Z0-9]/g, '');
+    const normalizedCode = normalizeRoomPin(payload.roomCode);
+    if (normalizedCode.length !== 6) {
+      return {
+        ok: false,
+        code: 'SESSION_EXPIRED',
+        message: 'Mã phòng cũ không hợp lệ.',
+      };
+    }
 
-    const connRes = await this.connectToHostPeer(normalizedCode);
+    const connRes = await this.connectToHostWithRetries(normalizedCode, 2);
     if (!connRes.ok) {
       return {
         ok: false,
@@ -781,7 +1348,11 @@ export class P2PGameClient {
     }
 
     this.mode = 'guest';
-    this.attachGuestConnectionHandlers(connRes.peer, connRes.conn, normalizedCode);
+    this.attachGuestConnectionHandlers(
+      connRes.peer,
+      connRes.conn,
+      normalizedCode
+    );
 
     const response = await this.sendGuestRequest<RoomActionResponse>(
       'room:reconnect',
@@ -816,7 +1387,10 @@ export class P2PGameClient {
       if (this.mode === 'guest') {
         this.intentionalClose = true;
         if (this.hostConn?.open) {
-          await this.sendGuestRequest<SimpleActionResponse>('room:leave', payload);
+          await this.sendGuestRequest<SimpleActionResponse>(
+            'room:leave',
+            payload
+          );
         }
         this.teardown(false);
         return { ok: true };
@@ -825,12 +1399,11 @@ export class P2PGameClient {
     }
 
     if (this.mode === 'host') {
-      const res = this.handleAuthoritativeRequest(
+      return this.handleAuthoritativeRequest(
         HOST_LOCAL_PEER_KEY,
         event,
         payload
       );
-      return res;
     }
 
     if (this.mode === 'guest') {
@@ -877,7 +1450,8 @@ export class P2PGameClient {
           callerPeerId,
           p?.roomCode ?? '',
           p?.playerName ?? '',
-          p?.tokenId ?? 'xe-may'
+          p?.tokenId ?? 'xe-may',
+          p?.clientInstanceId
         );
         if (response.ok) {
           this.broadcastRoomFromHost(response.room);
@@ -990,6 +1564,38 @@ export class P2PGameClient {
         );
         if (response.ok && room) {
           this.botController.cancelRoomBot(room.code);
+          this.broadcastRoomFromHost(room);
+          if (systemMessage) this.broadcastChatFromHost(systemMessage);
+        }
+        return response;
+      }
+
+      // ---- Xử lý người mất kết nối giữa ván (Chủ phòng chủ động cứu bàn) ----
+      case 'game:convertDisconnectedToBot': {
+        const p = rawPayload as HostPlayerInterventionPayload;
+        const { response, room, systemMessage } =
+          this.roomManager.convertDisconnectedToBot(
+            p?.roomCode ?? '',
+            p?.playerId ?? '',
+            p?.targetPlayerId ?? ''
+          );
+        if (response.ok && room) {
+          this.broadcastRoomFromHost(room);
+          if (systemMessage) this.broadcastChatFromHost(systemMessage);
+        }
+        return response;
+      }
+
+      case 'game:skipDisconnectedTurn': {
+        const p = rawPayload as HostPlayerInterventionPayload;
+        const { response, room, systemMessage } =
+          this.roomManager.skipDisconnectedTurn(
+            p?.roomCode ?? '',
+            p?.playerId ?? '',
+            p?.targetPlayerId ?? '',
+            this.broadcastRoomFromHost
+          );
+        if (response.ok && room) {
           this.broadcastRoomFromHost(room);
           if (systemMessage) this.broadcastChatFromHost(systemMessage);
         }

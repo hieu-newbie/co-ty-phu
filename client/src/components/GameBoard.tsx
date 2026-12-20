@@ -21,6 +21,7 @@ import {
   LogOut,
   MessageCircle,
   ScrollText,
+  SkipForward,
   Sparkles,
   Trophy,
   Volume2,
@@ -90,6 +91,8 @@ export interface GameActions extends PropertyManagementCallbacks {
   onCancelTrade: () => void;
   onSettleDebt: () => void;
   onDeclareBankruptcy: () => void;
+  onConvertDisconnectedToBot: (targetPlayerId: string) => void;
+  onSkipDisconnectedTurn: (targetPlayerId: string) => void;
   onPlayAgain: () => void;
 }
 
@@ -661,9 +664,39 @@ export function GameBoard({
               </button>
             </div>
           ) : (
-            <p className="text-[11px] text-center text-rose-100/80">
-              Đang chờ <strong>{debtor?.name}</strong> xoay xở trả nợ hoặc tuyên bố phá sản...
-            </p>
+            <div className="space-y-2">
+              <p className="text-[11px] text-center text-rose-100/80">
+                Đang chờ <strong>{debtor?.name}</strong> xoay xở trả nợ hoặc tuyên bố phá sản...
+              </p>
+              {me?.isHost &&
+                debtor &&
+                !debtor.isConnected &&
+                !debtor.isBot &&
+                !debtor.isBankrupt && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      data-testid="convert-bot-btn"
+                      onClick={() => actions.onConvertDisconnectedToBot(debtor.id)}
+                      className="min-h-[42px] py-2 px-2.5 rounded-xl font-extrabold text-xs text-white bg-gradient-to-b from-violet-500 to-purple-700 hover:from-violet-400 hover:to-purple-600 border-b-4 border-purple-950 active:border-b-0 active:translate-y-1 transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Bot className="w-4 h-4 shrink-0" />
+                      Chuyển thành Bot AI
+                    </button>
+                    {canSettleNow && (
+                      <button
+                        type="button"
+                        data-testid="skip-turn-btn"
+                        onClick={() => actions.onSkipDisconnectedTurn(debtor.id)}
+                        className="min-h-[42px] py-2 px-2.5 rounded-xl font-extrabold text-xs text-slate-950 bg-gradient-to-b from-amber-300 to-amber-500 hover:from-amber-200 hover:to-amber-400 border-b-4 border-amber-800 active:border-b-0 active:translate-y-1 transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <SkipForward className="w-4 h-4 shrink-0" />
+                        Xác nhận & qua lượt
+                      </button>
+                    )}
+                  </div>
+                )}
+            </div>
           )}
         </div>
       );
@@ -675,6 +708,54 @@ export function GameBoard({
         <div className="rounded-2xl bg-amber-500/15 border border-amber-400/40 px-3 py-2.5 text-center text-xs sm:text-sm font-bold text-amber-200 inline-flex items-center justify-center gap-1.5 w-full">
           <Gavel className="w-4 h-4 text-amber-400 shrink-0" />
           <span>Đang mở phiên đấu giá {tile?.name}...</span>
+        </div>
+      );
+    }
+
+    // Nếu người đang giữ lượt bị mất kết nối -> hiện cảnh báo và nút cứu bàn cho Chủ phòng (không bao giờ treo ván)
+    if (
+      activePlayer &&
+      !isMyTurn &&
+      !activePlayer.isConnected &&
+      !activePlayer.isBot &&
+      !activePlayer.isBankrupt &&
+      game.turnPhase !== 'MOVING'
+    ) {
+      return (
+        <div
+          data-testid="disconnected-turn-banner"
+          className="rounded-2xl bg-amber-500/15 border-2 border-amber-400/60 p-3 space-y-2.5 animate-card-reveal shadow-xl"
+        >
+          <div className="flex items-center justify-center gap-1.5 text-xs sm:text-sm font-extrabold text-amber-200">
+            <WifiOff className="w-4 h-4 text-amber-400 shrink-0 animate-pulse" />
+            <span>{activePlayer.name} đang mất kết nối...</span>
+          </div>
+          {me?.isHost ? (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                data-testid="convert-bot-btn"
+                onClick={() => actions.onConvertDisconnectedToBot(activePlayer.id)}
+                className="min-h-[44px] py-2 px-2.5 rounded-xl font-extrabold text-xs text-white bg-gradient-to-b from-violet-500 to-purple-700 hover:from-violet-400 hover:to-purple-600 border-b-4 border-purple-950 active:border-b-0 active:translate-y-1 transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer shadow"
+              >
+                <Bot className="w-4 h-4 shrink-0" />
+                Chuyển Bot AI
+              </button>
+              <button
+                type="button"
+                data-testid="skip-turn-btn"
+                onClick={() => actions.onSkipDisconnectedTurn(activePlayer.id)}
+                className="min-h-[44px] py-2 px-2.5 rounded-xl font-extrabold text-xs text-slate-950 bg-gradient-to-b from-amber-300 to-amber-500 hover:from-amber-200 hover:to-amber-400 border-b-4 border-amber-800 active:border-b-0 active:translate-y-1 transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer shadow"
+              >
+                <SkipForward className="w-4 h-4 shrink-0" />
+                Bỏ qua lượt
+              </button>
+            </div>
+          ) : (
+            <p className="text-[11px] text-center text-amber-100/80">
+              Đang chờ {activePlayer.name} kết nối lại hoặc Chủ phòng xử lý...
+            </p>
+          )}
         </div>
       );
     }
@@ -1255,6 +1336,44 @@ export function GameBoard({
                     )}
                   </div>
                 )}
+
+                {/* Nút Chủ phòng cứu bàn trực tiếp trên thẻ người chơi bị mất kết nối giữa ván */}
+                {room.status === 'playing' &&
+                  me?.isHost &&
+                  !player.isConnected &&
+                  !player.isBot &&
+                  !player.isHost &&
+                  !player.isBankrupt && (
+                    <div className="mt-2 pt-2 border-t border-amber-400/25 flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        data-testid={`player-convert-bot-${player.id}`}
+                        onClick={() =>
+                          actions.onConvertDisconnectedToBot(player.id)
+                        }
+                        className="flex-1 min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-extrabold text-violet-100 bg-violet-600/85 hover:bg-violet-500 border border-violet-300/30 inline-flex items-center justify-center gap-1 transition cursor-pointer"
+                      >
+                        <Bot className="w-3.5 h-3.5 shrink-0" />
+                        <span>Chuyển Bot AI</span>
+                      </button>
+                      {(isTurn ||
+                        (game.turnPhase === 'AUCTION' &&
+                          game.auction &&
+                          !game.auction.passedPlayerIds.includes(player.id))) && (
+                        <button
+                          type="button"
+                          data-testid={`player-skip-turn-${player.id}`}
+                          onClick={() =>
+                            actions.onSkipDisconnectedTurn(player.id)
+                          }
+                          className="min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-extrabold text-slate-950 bg-amber-400 hover:bg-amber-300 inline-flex items-center justify-center gap-1 transition cursor-pointer shrink-0"
+                        >
+                          <SkipForward className="w-3.5 h-3.5 shrink-0" />
+                          <span>Qua lượt</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                 {/* Nút mời giao dịch nhanh cho từng đối thủ trên mobile */}
                 {showQuickTradePerPlayer && !isMe && !player.isBankrupt && (

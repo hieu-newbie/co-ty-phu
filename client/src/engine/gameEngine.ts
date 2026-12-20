@@ -225,6 +225,161 @@ export class GameEngine {
     }
   }
 
+  /**
+   * Chủ phòng bỏ qua lượt của một người chơi đang mất kết nối giữa ván
+   * để cả bàn không bị treo lượt.
+   */
+  public skipDisconnectedPlayerTurn(
+    room: GameRoom | undefined,
+    requesterId: string,
+    targetPlayerId: string,
+    onAsyncUpdate: (updatedRoom: GameRoom) => void
+  ): { response: SimpleActionResponse; updated?: boolean } {
+    if (!room || room.status !== 'playing' || !room.gameState) {
+      return {
+        response: {
+          ok: false,
+          code: 'INVALID_ACTION',
+          message: 'Ván đấu không ở trạng thái hoạt động.',
+        },
+      };
+    }
+
+    const caller = room.players.find((p) => p.id === requesterId);
+    if (!caller || !caller.isHost) {
+      return {
+        response: {
+          ok: false,
+          code: 'NOT_HOST',
+          message: 'Chỉ chủ phòng mới có quyền bỏ qua lượt người bị mất kết nối.',
+        },
+      };
+    }
+
+    const target = room.players.find((p) => p.id === targetPlayerId);
+    if (!target || target.isBankrupt || target.isBot || target.isHost) {
+      return {
+        response: {
+          ok: false,
+          code: 'INVALID_ACTION',
+          message: 'Không thể áp dụng thao tác này cho người chơi đã chọn.',
+        },
+      };
+    }
+
+    if (target.isConnected) {
+      return {
+        response: {
+          ok: false,
+          code: 'INVALID_ACTION',
+          message: `${target.name} vẫn đang trực tuyến.`,
+        },
+      };
+    }
+
+    const game = room.gameState;
+
+    // Hủy đề nghị giao dịch đang treo liên quan đến người mất kết nối
+    if (
+      game.pendingTrade &&
+      (game.pendingTrade.fromPlayerId === target.id ||
+        game.pendingTrade.toPlayerId === target.id)
+    ) {
+      game.pendingTrade = null;
+    }
+
+    // Nếu đang đấu giá và người mất kết nối chưa rút lui -> tự rút lui giúp để phiên đấu giá chạy tiếp
+    if (game.turnPhase === 'AUCTION' && game.auction) {
+      if (game.auction.highestBidderId === target.id) {
+        return {
+          response: {
+            ok: false,
+            code: 'INVALID_ACTION',
+            message: `${target.name} đang dẫn đầu phiên đấu giá, chờ hết đồng hồ hoặc chuyển thành Bot AI.`,
+          },
+        };
+      }
+      if (!game.auction.passedPlayerIds.includes(target.id)) {
+        return this.auctionPass(room, target.id, onAsyncUpdate);
+      }
+    }
+
+    // Nếu đang xử lý nợ của người mất kết nối
+    if (game.turnPhase === 'DEBT_RESOLUTION' && game.debt?.debtorId === target.id) {
+      if (target.money >= 0) {
+        return this.settleDebt(room, target.id, onAsyncUpdate);
+      }
+      return {
+        response: {
+          ok: false,
+          code: 'INVALID_PHASE',
+          message: `${target.name} đang âm tiền (${target.money}tr). Hãy bấm "Chuyển thành Bot AI" để Bot tự thanh lý tài sản trả nợ hoặc phá sản.`,
+        },
+      };
+    }
+
+    const activePlayer = this.getActivePlayer(room);
+    if (!activePlayer || activePlayer.id !== target.id) {
+      return {
+        response: {
+          ok: false,
+          code: 'INVALID_ACTION',
+          message: `Hiện không phải lượt của ${target.name}.`,
+        },
+      };
+    }
+
+    this.cancelRoomTimer(room.code);
+
+    game.doublesCount = 0;
+    game.hasExtraTurn = false;
+    game.pendingBuy = null;
+    game.activeCard = null;
+    game.lastRentPayment = null;
+    game.specialRentMultiplier = null;
+
+    this.pushLog(
+      game,
+      'system',
+      `Chủ phòng đã bỏ qua lượt của ${target.name} (đang mất kết nối).`,
+      target
+    );
+
+    const totalOrder = game.turnOrder.length;
+    let nextIndex = game.currentTurnIndex;
+    let nextPlayer: Player | null = null;
+    for (let step = 1; step <= totalOrder; step += 1) {
+      const candidateIdx = (game.currentTurnIndex + step) % totalOrder;
+      const candidateId = game.turnOrder[candidateIdx];
+      const candidate = room.players.find((p) => p.id === candidateId);
+      if (candidate && !candidate.isBankrupt) {
+        nextIndex = candidateIdx;
+        nextPlayer = candidate;
+        break;
+      }
+    }
+
+    if (!nextPlayer) {
+      this.finishGame(room, null);
+      return { response: { ok: true }, updated: true };
+    }
+
+    game.currentTurnIndex = nextIndex;
+    game.turnNumber += 1;
+    game.turnPhase = 'WAITING_ROLL';
+    game.statusMessage = nextPlayer.inJail
+      ? `Lượt #${game.turnNumber}: ${nextPlayer.name} đang ở Nhà Tù — chọn tung đôi, nộp phạt 50tr hoặc dùng thẻ Ra Tù.`
+      : `Lượt #${game.turnNumber}: Đến lượt của ${nextPlayer.name}. Hãy tung xúc xắc!`;
+    this.pushLog(
+      game,
+      'turn',
+      `Lượt #${game.turnNumber}: Đến lượt của ${nextPlayer.name}.`,
+      nextPlayer
+    );
+
+    return { response: { ok: true }, updated: true };
+  }
+
   private pushLog(
     game: GameState,
     type: GameLogType,

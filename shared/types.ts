@@ -352,6 +352,11 @@ export type RoomErrorCode =
   | 'INVALID_PHASE'
   | 'INSUFFICIENT_FUNDS'
   | 'INVALID_ACTION'
+  | 'SIGNALING_FAILED'
+  | 'PEER_NOT_FOUND'
+  | 'WEBRTC_NAT_BLOCKED'
+  | 'CONNECTION_TIMEOUT'
+  | 'HOST_RESPONSE_TIMEOUT'
   | 'UNKNOWN_ERROR';
 
 export interface RoomActionError {
@@ -384,6 +389,8 @@ export interface JoinRoomPayload {
   roomCode: string;
   playerName: string;
   tokenId: PlayerTokenId;
+  /** ID phiên tạm của tab trình duyệt giúp việc tự thử lại (retry) room:join không tạo người chơi trùng */
+  clientInstanceId?: string;
 }
 
 export interface ReconnectRoomPayload {
@@ -410,6 +417,10 @@ export interface RoomControlPayload {
 
 export interface RemoveBotPayload extends RoomControlPayload {
   botId: string;
+}
+
+export interface HostPlayerInterventionPayload extends RoomControlPayload {
+  targetPlayerId: string;
 }
 
 export interface PropertyActionPayload extends RoomControlPayload {

@@ -5,6 +5,7 @@ import {
   GAME_CONFIG,
 } from '@shared/boardData';
 import type { GameRoom, Player } from '@shared/types';
+import { BotController } from '../engine/botController';
 import { GameEngine } from '../engine/gameEngine';
 import {
   isCsprngAvailable,
@@ -13,6 +14,7 @@ import {
   type DiceRollerFn,
 } from '../engine/random';
 import { HostRoomManager } from '../engine/roomManager';
+import { normalizeRoomPin } from '../lib/p2pClient';
 import {
   clearSession,
   loadHostRoomSnapshot,
@@ -642,6 +644,134 @@ describe('Cờ Tỷ Phú Online — Bộ kiểm thử Luồng biên (Edge Cases)
       const shuffledChest = shuffleArray(COMMUNITY_CHEST_CARDS.map((c) => c.id));
       expect(new Set(shuffledChance).size).toBe(CHANCE_CARDS.length);
       expect(new Set(shuffledChest).size).toBe(COMMUNITY_CHEST_CARDS.length);
+    });
+  });
+
+  // ==========================================================================
+  // 7. Kết nối nhiều thiết bị (3–6 người), chuẩn hóa PIN & cứu bàn khi rớt mạng
+  // ==========================================================================
+  describe('7. Nhiều người chơi vào phòng (3–6 máy), chuẩn hóa PIN & xử lý rớt mạng giữa ván', () => {
+    it('chuẩn hóa mã PIN (khoảng trắng, chữ thường, link mời), nhận đủ 6 người và retry idempotent không trùng slot', () => {
+      expect(normalizeRoomPin('  vn 9988  ')).toBe('VN9988');
+      expect(
+        normalizeRoomPin('https://hieu-newbie.github.io/co-ty-phu/?room=ab12cd')
+      ).toBe('AB12CD');
+
+      const manager = new HostRoomManager();
+      const created = manager.createRoom('host-local', 'Chủ Phòng', 'xe-may', 'VN9988');
+      expect(created.response.ok).toBe(true);
+      if (!created.response.ok) return;
+
+      // 5 khách (tổng 6 người) lần lượt vào phòng với các biến thể mã PIN khác nhau
+      const guestInputs = [
+        { peer: 'peer-2', pin: '  vn9988 ', name: 'Máy 2', instance: 'tab-2' },
+        { peer: 'peer-3', pin: normalizeRoomPin('https://example.com/?room=vn9988'), name: 'Máy 3', instance: 'tab-3' },
+        { peer: 'peer-4', pin: 'vn9988', name: 'Máy 4', instance: 'tab-4' },
+        { peer: 'peer-5', pin: 'VN9988', name: 'Máy 5', instance: 'tab-5' },
+        { peer: 'peer-6', pin: '  VN9988', name: 'Máy 6', instance: 'tab-6' },
+      ];
+
+      let guest3Id = '';
+      for (const g of guestInputs) {
+        const res = manager.joinRoom(g.peer, g.pin, g.name, 'xe-may', g.instance);
+        expect(res.response.ok).toBe(true);
+        if (res.response.ok && g.name === 'Máy 3') {
+          guest3Id = res.response.playerId;
+        }
+      }
+
+      const room = manager.getRoom('VN9988')!;
+      expect(room.players).toHaveLength(6);
+      // Tất cả 6 người có 6 quân cờ khác nhau
+      expect(new Set(room.players.map((p) => p.tokenId)).size).toBe(6);
+
+      // Máy 3 tự retry bằng peerId mới nhưng giữ nguyên clientInstanceId -> thành công idempotent, KHÔNG báo ROOM_FULL
+      const retryRes = manager.joinRoom(
+        'peer-3-retry',
+        'VN9988',
+        'Máy 3',
+        'xe-may',
+        'tab-3'
+      );
+      expect(retryRes.response.ok).toBe(true);
+      if (retryRes.response.ok) {
+        expect(retryRes.response.playerId).toBe(guest3Id);
+      }
+      expect(room.players).toHaveLength(6);
+      expect(manager.verifyCallerIdentity('peer-3-retry', 'VN9988', guest3Id)).toBe(
+        true
+      );
+      expect(manager.verifyCallerIdentity('peer-3', 'VN9988', guest3Id)).toBe(false);
+
+      // Máy thứ 7 hoàn toàn mới -> bị từ chối rõ ràng với ROOM_FULL
+      const fullRes = manager.joinRoom(
+        'peer-7',
+        'VN9988',
+        'Máy 7',
+        'xe-may',
+        'tab-7'
+      );
+      expect(fullRes.response.ok).toBe(false);
+      if (!fullRes.response.ok) {
+        expect(fullRes.response.code).toBe('ROOM_FULL');
+      }
+    });
+
+    it('khi 1 người mất kết nối giữa ván: Chủ phòng có thể Bỏ qua lượt hoặc Chuyển thành Bot AI mà không treo bàn', () => {
+      const manager = new HostRoomManager();
+      const created = manager.createRoom('host-local', 'Chủ Phòng', 'xe-may', 'SYNC33');
+      expect(created.response.ok).toBe(true);
+      if (!created.response.ok) return;
+      const hostId = created.response.playerId;
+
+      const j2 = manager.joinRoom('peer-2', 'SYNC33', 'Khách 2', 'thuyen-rong');
+      const j3 = manager.joinRoom('peer-3', 'SYNC33', 'Khách 3', 'non-la');
+      expect(j2.response.ok && j3.response.ok).toBe(true);
+      if (!j2.response.ok || !j3.response.ok) return;
+      const p2Id = j2.response.playerId;
+      const p3Id = j3.response.playerId;
+
+      const start = manager.startGame('SYNC33', hostId);
+      expect(start.response.ok).toBe(true);
+      const room = manager.getRoom('SYNC33')!;
+      room.gameState!.turnOrder = [hostId, p2Id, p3Id];
+      room.gameState!.currentTurnIndex = 1; // Đang đến lượt Khách 2
+
+      // Khách 2 bị rớt mạng giữa ván
+      const disc = manager.handleDisconnect('peer-2');
+      expect(disc).not.toBeNull();
+      expect(room.players.find((p) => p.id === p2Id)?.isConnected).toBe(false);
+
+      // Khách 3 không phải chủ phòng -> bị chặn NOT_HOST
+      const unauthorized = manager.skipDisconnectedTurn('SYNC33', p3Id, p2Id, vi.fn());
+      expect(unauthorized.response.ok).toBe(false);
+      expect(unauthorized.response.code).toBe('NOT_HOST');
+
+      // Chủ phòng bấm "Bỏ qua lượt" -> chuyển ngay sang Khách 3
+      const skipped = manager.skipDisconnectedTurn('SYNC33', hostId, p2Id, vi.fn());
+      expect(skipped.response.ok).toBe(true);
+      expect(
+        room.gameState!.turnOrder[room.gameState!.currentTurnIndex]
+      ).toBe(p3Id);
+      expect(room.gameState!.turnPhase).toBe('WAITING_ROLL');
+
+      // Quay lại lượt Khách 2 (vẫn đang mất kết nối) -> Chủ phòng bấm "Chuyển thành Bot AI"
+      room.gameState!.currentTurnIndex = 1;
+      const converted = manager.convertDisconnectedToBot('SYNC33', hostId, p2Id);
+      expect(converted.response.ok).toBe(true);
+      const p2 = room.players.find((p) => p.id === p2Id)!;
+      expect(p2.isBot).toBe(true);
+      expect(p2.isConnected).toBe(true);
+
+      // BotController tiếp quản ngay lập tức và tự tung xúc xắc cho Khách 2
+      const botCtrl = new BotController(manager.gameEngine, 0);
+      const onBroadcast = vi.fn();
+      const stepped = botCtrl.executeStep(room, onBroadcast);
+      expect(stepped).toBe(true);
+      expect(onBroadcast).toHaveBeenCalled();
+      expect(room.gameState!.lastDice).not.toBeNull();
+
+      manager.gameEngine.cancelRoomTimer('SYNC33');
     });
   });
 });

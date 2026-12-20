@@ -10,9 +10,14 @@ import { HomeScreen } from './components/HomeScreen';
 import { usePwaInstall } from './components/InstallAppBanner';
 import { LobbyScreen } from './components/LobbyScreen';
 import { RulesAndVersionModal } from './components/RulesAndVersionModal';
-import { p2pClient, type P2PEventName } from './lib/p2pClient';
+import {
+  normalizeRoomPin,
+  p2pClient,
+  type P2PEventName,
+} from './lib/p2pClient';
 import { soundEngine } from './lib/sound';
 import {
+  clearHostRoomSnapshot,
   clearSession,
   isSessionActiveInOtherTab,
   loadHostRoomSnapshot,
@@ -30,7 +35,7 @@ function readInitialRoomCodeFromUrl(): string {
   try {
     const params = new URLSearchParams(window.location.search);
     const code = params.get('room') ?? '';
-    return code.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    return normalizeRoomPin(code);
   } catch {
     return '';
   }
@@ -49,6 +54,7 @@ export function App() {
   const pwaInstall = usePwaInstall();
   const [isRestoring, setIsRestoring] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitStatusText, setSubmitStatusText] = useState<string | null>(null);
   const [isStarting, setIsStarting] = useState(false);
 
   const [room, setRoom] = useState<GameRoom | null>(null);
@@ -225,7 +231,13 @@ export function App() {
       setErrorMessage('Vui lòng nhập tên hiển thị từ 2 đến 20 ký tự.');
       return;
     }
+    // Xóa sạch phiên cũ trước khi tạo phòng mới để không xung đột localStorage
+    clearSession();
+    clearHostRoomSnapshot();
+    activeSessionRef.current = null;
+
     setIsSubmitting(true);
+    setSubmitStatusText('Đang khởi tạo phòng P2P...');
     setErrorMessage(null);
     saveProfile({ playerName: trimmed, tokenId });
 
@@ -234,6 +246,7 @@ export function App() {
       tokenId,
     });
     setIsSubmitting(false);
+    setSubmitStatusText(null);
 
     if (response.ok) {
       setActiveRoomSession(response.room, response.playerId, 'host');
@@ -250,22 +263,38 @@ export function App() {
       return;
     }
 
-    const normalizedCode = rawRoomCode.trim().toUpperCase();
+    const normalizedCode = normalizeRoomPin(rawRoomCode);
     if (normalizedCode.length !== 6) {
-      setErrorMessage('Mã PIN phòng phải gồm đúng 6 ký tự.');
+      setErrorMessage('Mã PIN phòng phải gồm đúng 6 ký tự [ERR_INVALID_PIN].');
       return;
     }
 
+    // Chủ động vào phòng mới -> xóa sạch session / snapshot phòng cũ để tránh xung đột reconnect
+    clearSession();
+    clearHostRoomSnapshot();
+    activeSessionRef.current = null;
+
     setIsSubmitting(true);
+    setSubmitStatusText(`Đang kết nối tới phòng ${normalizedCode} (1/3)...`);
     setErrorMessage(null);
     saveProfile({ playerName: trimmedName, tokenId });
 
-    const response = await p2pClient.joinRoom({
-      roomCode: normalizedCode,
-      playerName: trimmedName,
-      tokenId,
-    });
+    const response = await p2pClient.joinRoom(
+      {
+        roomCode: normalizedCode,
+        playerName: trimmedName,
+        tokenId,
+      },
+      (attempt, maxAttempts) => {
+        setSubmitStatusText(
+          attempt > 1
+            ? `Đang thử kết nối lại phòng ${normalizedCode} (${attempt}/${maxAttempts})...`
+            : `Đang kết nối tới phòng ${normalizedCode}...`
+        );
+      }
+    );
     setIsSubmitting(false);
+    setSubmitStatusText(null);
 
     if (response.ok) {
       const joinedMe = response.room.players.find(
@@ -443,6 +472,26 @@ export function App() {
       onCancelTrade: () => emitSimple('game:cancelTrade'),
       onSettleDebt: () => emitSimple('game:settleDebt'),
       onDeclareBankruptcy: () => emitSimple('game:declareBankruptcy'),
+      onConvertDisconnectedToBot: (targetPlayerId) => {
+        if (!roomCode || !playerId) return;
+        void p2pClient
+          .emitAction('game:convertDisconnectedToBot', {
+            roomCode,
+            playerId,
+            targetPlayerId,
+          })
+          .then(handleActionResponse);
+      },
+      onSkipDisconnectedTurn: (targetPlayerId) => {
+        if (!roomCode || !playerId) return;
+        void p2pClient
+          .emitAction('game:skipDisconnectedTurn', {
+            roomCode,
+            playerId,
+            targetPlayerId,
+          })
+          .then(handleActionResponse);
+      },
       onPlayAgain: () => emitSimple('room:playAgain'),
     };
   }, [roomCode, playerId, handleActionResponse]);
@@ -502,6 +551,7 @@ export function App() {
           tokenId={tokenId}
           initialRoomCode={initialRoomCode}
           isSubmitting={isSubmitting}
+          submitStatusText={submitStatusText}
           errorMessage={errorMessage}
           canInstallApp={pwaInstall.canInstallNative}
           showIosInstallHint={pwaInstall.showIosHint}

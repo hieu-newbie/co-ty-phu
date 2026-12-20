@@ -12,6 +12,7 @@ import {
 import { BOARD_TILES, GAME_CONFIG, PLAYER_TOKENS } from '@shared/boardData';
 import type { PlayerTokenId } from '@shared/types';
 import { APP_VERSION } from '../lib/appVersion';
+import { normalizeRoomPin } from '../lib/p2pClient';
 import { InstallAppButton, IosInstallBanner } from './InstallAppBanner';
 import { TokenVectorIcon } from './TokenVectorIcon';
 
@@ -20,6 +21,7 @@ interface HomeScreenProps {
   tokenId: PlayerTokenId;
   initialRoomCode: string;
   isSubmitting: boolean;
+  submitStatusText?: string | null;
   errorMessage: string | null;
   canInstallApp: boolean;
   showIosInstallHint: boolean;
@@ -38,6 +40,7 @@ export function HomeScreen({
   tokenId,
   initialRoomCode,
   isSubmitting,
+  submitStatusText,
   errorMessage,
   canInstallApp,
   showIosInstallHint,
@@ -59,10 +62,18 @@ export function HomeScreen({
     PLAYER_TOKENS.find((t) => t.id === tokenId) ?? PLAYER_TOKENS[0];
 
   const handleRoomCodeChange = (value: string) => {
-    const cleaned = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    const cleaned = normalizeRoomPin(value);
     setRoomCode(cleaned);
     if (errorMessage) onClearError();
   };
+
+  // Tách mã lỗi kỹ thuật [ERR_...] để hiển thị dạng badge dễ chẩn đoán
+  const errorDiagMatch = errorMessage?.match(/\[(ERR_[A-Z0-9_:-]+)\]\.?$/);
+  const errorDiagCode = errorDiagMatch ? errorDiagMatch[1] : null;
+  const errorDisplayText =
+    errorMessage && errorDiagMatch
+      ? errorMessage.replace(/\s*\[ERR_[A-Z0-9_:-]+\]\.?$/, '').trim()
+      : errorMessage;
 
   const handleJoinSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -302,14 +313,27 @@ export function HomeScreen({
                   </button>
                 </div>
 
-                {/* Error Alert */}
+                {/* Error Alert với mã lỗi chẩn đoán chi tiết */}
                 {errorMessage && (
                   <div
                     role="alert"
-                    className="mb-4 flex items-start gap-2.5 rounded-xl border border-rose-400/40 bg-rose-500/15 px-3.5 py-3 text-sm text-rose-200"
+                    data-testid="home-error-alert"
+                    className="mb-4 flex items-start gap-2.5 rounded-xl border border-rose-400/45 bg-rose-500/15 px-3.5 py-3 text-sm text-rose-100"
                   >
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
-                    <span className="font-medium leading-snug">{errorMessage}</span>
+                    <div className="space-y-1 min-w-0">
+                      <p className="font-medium leading-snug break-words">
+                        {errorDisplayText}
+                      </p>
+                      {errorDiagCode && (
+                        <span
+                          data-testid="error-diagnostic-code"
+                          className="inline-block font-mono-pin text-[11px] font-bold px-2 py-0.5 rounded-md bg-rose-950/80 border border-rose-400/40 text-rose-300"
+                        >
+                          Mã chẩn đoán: {errorDiagCode}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 )}
 
@@ -333,7 +357,9 @@ export function HomeScreen({
                       className="w-full min-h-[48px] py-3.5 px-5 rounded-xl font-extrabold text-base text-white bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 hover:from-indigo-400 hover:via-violet-400 hover:to-fuchsia-400 active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-indigo-950/60 transition flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <PlusCircle className="w-5 h-5" />
-                      {isSubmitting ? 'Đang khởi tạo phòng P2P...' : 'Tạo phòng ngay'}
+                      {isSubmitting
+                        ? (submitStatusText ?? 'Đang khởi tạo phòng P2P...')
+                        : 'Tạo phòng ngay'}
                     </button>
                   </form>
                 ) : (
@@ -350,14 +376,14 @@ export function HomeScreen({
                         type="text"
                         inputMode="text"
                         autoComplete="off"
-                        maxLength={6}
+                        maxLength={64}
                         value={roomCode}
                         onChange={(e) => handleRoomCodeChange(e.target.value)}
                         placeholder="VD: VN2026"
                         className="w-full font-mono-pin tracking-[0.35em] text-center uppercase text-2xl font-extrabold rounded-xl border-2 border-white/15 bg-slate-950/80 px-4 py-3.5 text-white placeholder:tracking-normal placeholder:font-sans placeholder:text-base placeholder:font-normal placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 transition"
                       />
                       <p className="mt-1.5 text-xs text-slate-400 text-center">
-                        Xin mã PIN 6 ký tự từ chủ phòng để tham gia
+                        Nhập hoặc dán mã PIN 6 ký tự (hoặc link mời) từ chủ phòng
                       </p>
                     </div>
 
@@ -367,7 +393,9 @@ export function HomeScreen({
                       className="w-full min-h-[48px] py-3.5 px-5 rounded-xl font-extrabold text-base text-white bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed shadow-lg shadow-emerald-950/50 transition flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <Users className="w-5 h-5" />
-                      {isSubmitting ? 'Đang kết nối tới chủ phòng...' : 'Tham gia phòng'}
+                      {isSubmitting
+                        ? (submitStatusText ?? 'Đang kết nối tới chủ phòng...')
+                        : 'Tham gia phòng'}
                     </button>
                   </form>
                 )}

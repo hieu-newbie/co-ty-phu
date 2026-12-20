@@ -55,10 +55,17 @@ export class HostRoomManager {
   private readonly rooms = new Map<string, GameRoom>();
   private readonly peerBindings = new Map<string, PeerBinding>();
   private readonly playerPeerIds = new Map<string, string>();
+  private readonly clientInstanceBindings = new Map<string, PeerBinding>();
   public readonly gameEngine = new GameEngine();
 
   public getRoom(roomCode: string): GameRoom | undefined {
     return this.rooms.get(normalizeRoomCode(roomCode));
+  }
+
+  public getRoomForPeer(peerId: string): GameRoom | undefined {
+    const binding = this.peerBindings.get(peerId);
+    if (!binding) return undefined;
+    return this.rooms.get(binding.roomCode);
   }
 
   /** Tăng đơn điệu stateVersion mỗi khi Chủ phòng cập nhật và phát state */
@@ -92,6 +99,7 @@ export class HostRoomManager {
     this.rooms.clear();
     this.peerBindings.clear();
     this.playerPeerIds.clear();
+    this.clientInstanceBindings.clear();
   }
 
   /** Khôi phục phòng của Chủ phòng sau khi F5 */
@@ -164,6 +172,11 @@ export class HostRoomManager {
     if (peerId) {
       this.peerBindings.delete(peerId);
       this.playerPeerIds.delete(playerId);
+    }
+    for (const [instanceId, binding] of this.clientInstanceBindings.entries()) {
+      if (binding.playerId === playerId) {
+        this.clientInstanceBindings.delete(instanceId);
+      }
     }
   }
 
@@ -246,7 +259,8 @@ export class HostRoomManager {
     peerId: string,
     rawRoomCode: string,
     rawName: string,
-    preferredTokenId: PlayerTokenId
+    preferredTokenId: PlayerTokenId,
+    clientInstanceId?: string
   ): { response: RoomActionResponse; systemMessage?: ChatMessage } {
     const name = normalizePlayerName(rawName);
     if (name.length < 2 || name.length > 20) {
@@ -281,12 +295,35 @@ export class HostRoomManager {
       };
     }
 
+    // Chống tạo người chơi trùng nếu cùng 1 máy/tab tự retry room:join sau khi rớt mạng tạm
+    if (clientInstanceId) {
+      const existingBinding = this.clientInstanceBindings.get(clientInstanceId);
+      if (existingBinding && existingBinding.roomCode === room.code) {
+        const existingPlayer = room.players.find(
+          (p) => p.id === existingBinding.playerId && !p.isBot
+        );
+        if (existingPlayer) {
+          existingPlayer.isConnected = true;
+          this.bindPeer(peerId, room.code, existingPlayer.id);
+          return {
+            response: {
+              ok: true,
+              room,
+              playerId: existingPlayer.id,
+              notice: 'Đã đồng bộ kết nối vào phòng!',
+            },
+          };
+        }
+      }
+    }
+
     if (room.status !== 'waiting') {
       return {
         response: {
           ok: false,
           code: 'GAME_ALREADY_STARTED',
-          message: 'Ván đấu đã bắt đầu, không thể tham gia thêm người chơi.',
+          message:
+            'Ván đấu đã bắt đầu, không thể tham gia thêm người chơi [ERR_GAME_STARTED].',
         },
       };
     }
@@ -296,7 +333,7 @@ export class HostRoomManager {
         response: {
           ok: false,
           code: 'ROOM_FULL',
-          message: `Phòng đã đầy (tối đa ${room.maxPlayers} người chơi).`,
+          message: `Phòng đã đầy (tối đa ${room.maxPlayers} người chơi) [ERR_ROOM_FULL].`,
         },
       };
     }
@@ -327,6 +364,12 @@ export class HostRoomManager {
 
     room.players.push(newPlayer);
     this.bindPeer(peerId, room.code, playerId);
+    if (clientInstanceId) {
+      this.clientInstanceBindings.set(clientInstanceId, {
+        roomCode: room.code,
+        playerId,
+      });
+    }
 
     const systemMessage = this.createSystemMessage(
       room.code,
@@ -866,5 +909,130 @@ export class HostRoomManager {
     this.appendChatMessage(room, systemMessage);
 
     return { response: { ok: true }, room, systemMessage };
+  }
+
+  /**
+   * Chủ phòng chuyển một người chơi bị mất kết nối giữa ván sang Bot AI
+   * để Bot tự động đánh thay và giữ nhịp ván đấu.
+   */
+  public convertDisconnectedToBot(
+    rawRoomCode: string,
+    requesterId: string,
+    targetPlayerId: string
+  ): {
+    response: SimpleActionResponse;
+    room?: GameRoom;
+    systemMessage?: ChatMessage;
+  } {
+    const roomCode = normalizeRoomCode(rawRoomCode);
+    const room = this.rooms.get(roomCode);
+    if (!room) {
+      return {
+        response: {
+          ok: false,
+          code: 'ROOM_NOT_FOUND',
+          message: 'Phòng không tồn tại.',
+        },
+      };
+    }
+
+    const caller = room.players.find((p) => p.id === requesterId);
+    if (!caller || !caller.isHost) {
+      return {
+        response: {
+          ok: false,
+          code: 'NOT_HOST',
+          message: 'Chỉ chủ phòng mới có quyền chuyển người rớt mạng thành Bot AI.',
+        },
+      };
+    }
+
+    const target = room.players.find((p) => p.id === targetPlayerId);
+    if (!target || target.isHost || target.isBot || target.isBankrupt) {
+      return {
+        response: {
+          ok: false,
+          code: 'INVALID_ACTION',
+          message: 'Không thể chuyển người chơi này thành Bot AI.',
+        },
+      };
+    }
+
+    if (target.isConnected) {
+      return {
+        response: {
+          ok: false,
+          code: 'INVALID_ACTION',
+          message: `${target.name} hiện vẫn đang trực tuyến.`,
+        },
+      };
+    }
+
+    this.unbindPlayer(target.id);
+    target.isBot = true;
+    target.isConnected = true;
+
+    const text = `🤖 Chủ phòng đã chuyển ${target.name} thành Bot AI để tiếp tục ván đấu.`;
+    const systemMessage = this.createSystemMessage(room.code, text);
+    this.appendChatMessage(room, systemMessage);
+
+    if (room.gameState) {
+      room.gameState.logs.push({
+        id: randomUUID(),
+        type: 'system',
+        text,
+        playerId: target.id,
+        playerColor: target.color,
+        timestamp: Date.now(),
+      });
+      if (room.gameState.logs.length > 100) {
+        room.gameState.logs.splice(0, room.gameState.logs.length - 100);
+      }
+      const activeId =
+        room.gameState.turnOrder[room.gameState.currentTurnIndex];
+      if (activeId === target.id) {
+        room.gameState.statusMessage = `🤖 Bot AI đã tiếp quản lượt của ${target.name}...`;
+      }
+    }
+
+    return { response: { ok: true }, room, systemMessage };
+  }
+
+  /**
+   * Chủ phòng bỏ qua lượt hiện tại của người bị mất kết nối giữa ván.
+   */
+  public skipDisconnectedTurn(
+    rawRoomCode: string,
+    requesterId: string,
+    targetPlayerId: string,
+    onAsyncUpdate: (updatedRoom: GameRoom) => void
+  ): {
+    response: SimpleActionResponse;
+    room?: GameRoom;
+    systemMessage?: ChatMessage;
+  } {
+    const room = this.rooms.get(normalizeRoomCode(rawRoomCode));
+    const target = room?.players.find((p) => p.id === targetPlayerId);
+    const { response, updated } = this.gameEngine.skipDisconnectedPlayerTurn(
+      room,
+      requesterId,
+      targetPlayerId,
+      onAsyncUpdate
+    );
+    if (!response.ok || !updated || !room) {
+      return { response };
+    }
+
+    const systemMessage = target
+      ? this.createSystemMessage(
+          room.code,
+          `⏭️ Chủ phòng đã bỏ qua lượt của ${target.name} (đang mất kết nối).`
+        )
+      : undefined;
+    if (systemMessage) {
+      this.appendChatMessage(room, systemMessage);
+    }
+
+    return { response, room, systemMessage };
   }
 }
