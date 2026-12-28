@@ -17,6 +17,7 @@ export const APP_CHANGELOG: ChangelogItem[] = [
     version: 'v1.1.0',
     title: 'Nâng cấp Supabase Realtime (Broadcast & Presence) & Bàn cờ thương mại',
     highlights: [
+      'Bổ sung 2 chế độ luật chơi: Luật Việt Nam (cho phép Bỏ qua giữ đất trống, mặc định) và Luật Quốc Tế (bắt buộc Đấu giá công khai), đồng bộ qua Supabase Realtime và áp dụng cho cả AI Bot.',
       'Thay thế hoàn toàn WebRTC PeerJS bằng Supabase Realtime Channel (`room:<PIN>`) qua WebSocket ổn định xuyên mọi NAT/4G/Wi-Fi cho 2–6 thiết bị.',
       'Theo dõi trực tuyến thời gian thực qua Presence và cho phép Chủ phòng chuyển thành Bot AI hoặc bỏ qua lượt nếu có người mất kết nối giữa ván.',
       'Bàn cờ tỷ lệ chuẩn 1.45fr với 40 ô thẻ sáng tương phản cao, xúc xắc 3D, nút bấm nổi khối và cột phải 2 tab Chat | Nhật ký.',

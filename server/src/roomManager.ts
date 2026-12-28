@@ -198,6 +198,7 @@ export class RoomManager {
     const room: GameRoom = {
       code: roomCode,
       status: 'waiting',
+      ruleMode: 'VN',
       maxPlayers: GAME_CONFIG.MAX_PLAYERS,
       minPlayers: GAME_CONFIG.MIN_PLAYERS,
       createdAt: now,

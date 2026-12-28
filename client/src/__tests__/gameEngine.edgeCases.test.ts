@@ -4,7 +4,7 @@ import {
   COMMUNITY_CHEST_CARDS,
   GAME_CONFIG,
 } from '@shared/boardData';
-import type { GameRoom, Player } from '@shared/types';
+import type { GameRoom, Player, RuleMode } from '@shared/types';
 import { BotController } from '../engine/botController';
 import { GameEngine } from '../engine/gameEngine';
 import {
@@ -42,7 +42,8 @@ function createQueuedDiceRoller(rolls: Array<[number, number]>): DiceRollerFn {
 
 function createPlayingRoom(
   engine: GameEngine,
-  playerCount = 2
+  playerCount = 2,
+  ruleMode: RuleMode = 'VN'
 ): { room: GameRoom; players: Player[] } {
   const tokenIds = [
     'xe-may',
@@ -73,6 +74,7 @@ function createPlayingRoom(
   const room: GameRoom = {
     code: 'TEST01',
     status: 'playing',
+    ruleMode,
     maxPlayers: GAME_CONFIG.MAX_PLAYERS,
     minPlayers: GAME_CONFIG.MIN_PLAYERS,
     createdAt: Date.now(),
@@ -387,7 +389,7 @@ describe('Cờ Tỷ Phú Online — Bộ kiểm thử Luồng biên (Edge Cases)
   describe('4. Đấu giá & Công thức tính tiền thuê Bến xe / Điện Nước', () => {
     it('đấu giá chặn đặt giá vượt quá số tiền đang có và trao đất đúng cho người trả cao nhất', () => {
       const engine = new GameEngine(createQueuedDiceRoller([[1, 2]]));
-      const { room, players } = createPlayingRoom(engine, 2);
+      const { room, players } = createPlayingRoom(engine, 2, 'INTL');
       const [p1, p2] = players;
       const onAsyncUpdate = vi.fn();
       const game = room.gameState!;
@@ -786,6 +788,141 @@ describe('Cờ Tỷ Phú Online — Bộ kiểm thử Luồng biên (Edge Cases)
       expect(room.gameState!.lastDice).not.toBeNull();
 
       manager.gameEngine.cancelRoomTimer('SYNC33');
+    });
+  });
+
+  // ==========================================================================
+  // 8. Chế độ Luật Việt Nam ('VN') vs Luật Quốc Tế ('INTL')
+  // ==========================================================================
+  describe('8. Chế độ Luật chơi: Luật Việt Nam (Bỏ qua) vs Luật Quốc Tế (Đấu giá)', () => {
+    it('Luật Việt Nam (mặc định): bấm Bỏ qua giữ ô đất trống, không mở đấu giá và chuyển lượt bình thường', () => {
+      const engine = new GameEngine(createQueuedDiceRoller([[1, 2]]));
+      const { room, players } = createPlayingRoom(engine, 2, 'VN');
+      const [p1, p2] = players;
+      const onAsyncUpdate = vi.fn();
+      const game = room.gameState!;
+
+      p1.position = 0; // tung 3 -> ô #3 (Phố Cổ Đồng Văn, giá 60tr)
+      const p1MoneyBefore = p1.money;
+
+      engine.rollDice(room, p1.id, onAsyncUpdate);
+      vi.advanceTimersByTime(800);
+      expect(game.turnPhase).toBe('DECISION_BUY');
+      expect(game.pendingBuy?.tileId).toBe(3);
+
+      // Bấm Bỏ qua trong Luật Việt Nam -> không mở đấu giá, đất vẫn trống, chuyển sang END_TURN
+      const skipRes = engine.skipProperty(room, p1.id, onAsyncUpdate);
+      expect(skipRes.response.ok).toBe(true);
+      expect(game.turnPhase).toBe('END_TURN');
+      expect(game.auction).toBeNull();
+      expect(game.pendingBuy).toBeNull();
+      expect(game.properties[3]).toBeUndefined();
+      expect(p1.money).toBe(p1MoneyBefore);
+
+      // Kết thúc lượt -> chuyển mượt sang p2, không kẹt lượt
+      const endRes = engine.endTurn(room, p1.id);
+      expect(endRes.response.ok).toBe(true);
+      expect(game.turnOrder[game.currentTurnIndex]).toBe(p2.id);
+      expect(game.turnPhase).toBe('WAITING_ROLL');
+      engine.cancelRoomTimer(room.code);
+    });
+
+    it('Quản lý chọn luật ở phòng chờ: mặc định VN, chỉ Chủ phòng được đổi trước khi bắt đầu và đồng bộ khi F5', () => {
+      const manager = new HostRoomManager();
+      const created = manager.createRoom('host-local', 'Chủ Phòng', 'xe-may', 'RULE01');
+      expect(created.response.ok).toBe(true);
+      if (!created.response.ok) return;
+      expect(created.response.room.ruleMode).toBe('VN');
+
+      const hostId = created.response.playerId;
+      const joined = manager.joinRoom('guest-1', 'RULE01', 'Khách 1', 'thuyen-rong');
+      expect(joined.response.ok).toBe(true);
+      if (!joined.response.ok) return;
+      const guestId = joined.response.playerId;
+
+      // Khách đổi luật -> bị chặn NOT_HOST
+      const guestChange = manager.setRuleMode('RULE01', guestId, 'INTL');
+      expect(guestChange.response.ok).toBe(false);
+      expect(guestChange.response.code).toBe('NOT_HOST');
+
+      // Chủ phòng đổi sang INTL -> thành công
+      const hostChange = manager.setRuleMode('RULE01', hostId, 'INTL');
+      expect(hostChange.response.ok).toBe(true);
+      expect(manager.getRoom('RULE01')?.ruleMode).toBe('INTL');
+
+      // Bắt đầu ván -> không được đổi luật giữa chừng
+      const started = manager.startGame('RULE01', hostId);
+      expect(started.response.ok).toBe(true);
+      const midGameChange = manager.setRuleMode('RULE01', hostId, 'VN');
+      expect(midGameChange.response.ok).toBe(false);
+      expect(midGameChange.response.code).toBe('GAME_ALREADY_STARTED');
+
+      // Khôi phục snapshot vẫn giữ nguyên ruleMode = 'INTL'
+      const restored = new HostRoomManager().restoreHostRoom(
+        manager.getRoom('RULE01')!,
+        'host-local'
+      );
+      expect(restored.ruleMode).toBe('INTL');
+      manager.gameEngine.cancelRoomTimer('RULE01');
+    });
+
+    it('AI Bot không mua đất: ở Luật Việt Nam tự bấm Bỏ qua và qua lượt (không đấu giá); ở Luật Quốc Tế mở Đấu giá', () => {
+      // 1) AI Bot trong Luật Việt Nam ('VN')
+      {
+        const engine = new GameEngine(createQueuedDiceRoller([[1, 2]]));
+        const { room, players } = createPlayingRoom(engine, 2, 'VN');
+        const [bot, human] = players;
+        bot.isBot = true;
+        bot.position = 36; // tung 3 -> ô #39 (Hồ Hoàn Kiếm, giá 400tr)
+        bot.money = 450; // 450 - 400 = 50 < 200 (RESERVE_CASH) -> Bot quyết định KHÔNG mua
+
+        const botCtrl = new BotController(engine, 0);
+        const onBroadcast = vi.fn();
+
+        // Bước 1: Bot tung xúc xắc
+        expect(botCtrl.executeStep(room, onBroadcast)).toBe(true);
+        vi.advanceTimersByTime(800);
+        expect(room.gameState?.turnPhase).toBe('DECISION_BUY');
+        expect(room.gameState?.pendingBuy?.tileId).toBe(39);
+
+        // Bước 2: Bot chọn không mua -> ở chế độ VN phải Bỏ qua (không mở đấu giá, đất giữ trống)
+        expect(botCtrl.executeStep(room, onBroadcast)).toBe(true);
+        expect(room.gameState?.turnPhase).toBe('END_TURN');
+        expect(room.gameState?.auction).toBeNull();
+        expect(room.gameState?.properties[39]).toBeUndefined();
+        expect(bot.money).toBe(450);
+
+        // Bước 3: Bot kết thúc lượt -> chuyển mượt sang người chơi tiếp theo, không kẹt lượt
+        expect(botCtrl.executeStep(room, onBroadcast)).toBe(true);
+        expect(
+          room.gameState?.turnOrder[room.gameState.currentTurnIndex]
+        ).toBe(human.id);
+        expect(room.gameState?.turnPhase).toBe('WAITING_ROLL');
+        engine.cancelRoomTimer(room.code);
+      }
+
+      // 2) AI Bot trong Luật Quốc Tế ('INTL')
+      {
+        const engine = new GameEngine(createQueuedDiceRoller([[1, 2]]));
+        const { room, players } = createPlayingRoom(engine, 2, 'INTL');
+        const [bot] = players;
+        bot.isBot = true;
+        bot.position = 36; // tung 3 -> ô #39 (Hồ Hoàn Kiếm, giá 400tr)
+        bot.money = 450; // 450 - 400 < 200 -> Bot không mua thẳng
+
+        const botCtrl = new BotController(engine, 0);
+        const onBroadcast = vi.fn();
+
+        expect(botCtrl.executeStep(room, onBroadcast)).toBe(true);
+        vi.advanceTimersByTime(800);
+        expect(room.gameState?.turnPhase).toBe('DECISION_BUY');
+
+        // Ở chế độ INTL -> Bot từ chối mua bắt buộc mở phiên Đấu giá công khai
+        expect(botCtrl.executeStep(room, onBroadcast)).toBe(true);
+        expect(room.gameState?.turnPhase).toBe('AUCTION');
+        expect(room.gameState?.auction?.tileId).toBe(39);
+        engine.cancelRoomTimer(room.code);
+      }
     });
   });
 });

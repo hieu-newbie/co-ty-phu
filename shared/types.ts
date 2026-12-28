@@ -294,6 +294,9 @@ export interface DebtState {
 
 export type RoomStatus = 'waiting' | 'playing' | 'finished';
 
+/** Chế độ luật chơi: 'VN' = Luật Việt Nam (được bỏ qua không mua), 'INTL' = Luật Quốc Tế (bắt buộc mua hoặc đấu giá) */
+export type RuleMode = 'VN' | 'INTL';
+
 export interface GameState {
   startedAt: number;
   turnOrder: string[];
@@ -323,6 +326,8 @@ export interface GameState {
 export interface GameRoom {
   code: string;
   status: RoomStatus;
+  /** Chế độ luật chơi của phòng ('VN' mặc định | 'INTL' chuẩn quốc tế có đấu giá) */
+  ruleMode: RuleMode;
   maxPlayers: number;
   minPlayers: number;
   createdAt: number;
@@ -384,6 +389,7 @@ export interface SimpleActionResponse {
 export interface CreateRoomPayload {
   playerName: string;
   tokenId: PlayerTokenId;
+  ruleMode?: RuleMode;
 }
 
 export interface JoinRoomPayload {
@@ -420,6 +426,10 @@ export interface RoomControlPayload {
 
 export interface RemoveBotPayload extends RoomControlPayload {
   botId: string;
+}
+
+export interface SetRuleModePayload extends RoomControlPayload {
+  ruleMode: RuleMode;
 }
 
 export interface HostPlayerInterventionPayload extends RoomControlPayload {

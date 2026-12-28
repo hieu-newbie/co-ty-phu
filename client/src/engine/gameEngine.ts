@@ -751,9 +751,14 @@ export class GameEngine {
         game.turnPhase = 'DECISION_BUY';
         game.pendingBuy = { tileId: tile.id, price: tile.price };
         const canAfford = player.money >= tile.price;
-        game.statusMessage = canAfford
-          ? `${player.name} dừng tại ${tile.name} (giá ${tile.price}tr). Mua ngay hoặc đưa ra Đấu giá!`
-          : `${player.name} không đủ ${tile.price}tr mua ${tile.name} — hãy đưa ra Đấu giá cho cả phòng!`;
+        const isIntlMode = room.ruleMode === 'INTL';
+        game.statusMessage = isIntlMode
+          ? canAfford
+            ? `${player.name} dừng tại ${tile.name} (giá ${tile.price}tr). Mua ngay hoặc đưa ra Đấu giá!`
+            : `${player.name} không đủ ${tile.price}tr mua ${tile.name} — hãy đưa ra Đấu giá cho cả phòng!`
+          : canAfford
+            ? `${player.name} dừng tại ${tile.name} (giá ${tile.price}tr). Chọn Mua ngay hoặc Bỏ qua!`
+            : `${player.name} không đủ ${tile.price}tr mua ${tile.name} — hãy bấm Bỏ qua để tiếp tục.`;
         this.pushLog(
           game,
           'move',
@@ -997,14 +1002,28 @@ export class GameEngine {
       return { response: { ok: true }, updated: true };
     }
 
+    // Luật Quốc Tế ('INTL'): từ chối mua bắt buộc đưa ô đất ra Đấu giá cho cả phòng
+    if (validRoom.ruleMode === 'INTL') {
+      this.pushLog(
+        game,
+        'auction',
+        `${player.name} từ chối mua ${tile.name} — Mở phiên ĐẤU GIÁ cho cả phòng!`,
+        player
+      );
+
+      this.startAuction(validRoom, tile, onAsyncUpdate);
+      return { response: { ok: true }, updated: true };
+    }
+
+    // Luật Việt Nam ('VN', mặc định): cho phép bỏ qua, giữ nguyên ô đất trống và chuyển bước tiếp theo
+    game.turnPhase = 'END_TURN';
+    game.statusMessage = `${player.name} đã bỏ qua, không mua ${tile.name}.`;
     this.pushLog(
       game,
-      'auction',
-      `${player.name} từ chối mua ${tile.name} — Mở phiên ĐẤU GIÁ cho cả phòng!`,
+      'move',
+      `${player.name} bỏ qua không mua ${tile.name} (ô đất vẫn trống).`,
       player
     );
-
-    this.startAuction(validRoom, tile, onAsyncUpdate);
     return { response: { ok: true }, updated: true };
   }
 

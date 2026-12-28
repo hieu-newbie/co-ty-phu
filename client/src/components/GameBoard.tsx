@@ -161,6 +161,7 @@ export function GameBoard({
   onOpenRules,
 }: GameBoardProps) {
   const game = room.gameState!;
+  const isIntlRule = room.ruleMode === 'INTL';
   const [selectedTileId, setSelectedTileId] = useState<number | null>(null);
   const [showAssetManager, setShowAssetManager] = useState(false);
   const [tradeModalPartnerId, setTradeModalPartnerId] = useState<string | null>(null);
@@ -862,20 +863,36 @@ export function GameBoard({
                   ? `Mua (${game.pendingBuy.price}tr)`
                   : 'Không đủ tiền'}
               </button>
-              <button
-                type="button"
-                data-testid="auction-trigger-btn"
-                disabled={!isConnected}
-                onClick={actions.onSkipProperty}
-                className="min-h-[48px] py-2.5 px-3 rounded-xl font-extrabold text-xs sm:text-sm text-slate-950 bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 hover:from-amber-200 hover:to-orange-400 border-b-4 border-orange-800 active:border-b-0 active:translate-y-1 shadow-xl shadow-orange-950/50 transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                <Gavel className="w-4 h-4 shrink-0" />
-                Đấu giá
-              </button>
+              {isIntlRule ? (
+                <button
+                  type="button"
+                  data-testid="auction-trigger-btn"
+                  disabled={!isConnected}
+                  onClick={actions.onSkipProperty}
+                  className="min-h-[48px] py-2.5 px-3 rounded-xl font-extrabold text-xs sm:text-sm text-slate-950 bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 hover:from-amber-200 hover:to-orange-400 border-b-4 border-orange-800 active:border-b-0 active:translate-y-1 shadow-xl shadow-orange-950/50 transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Gavel className="w-4 h-4 shrink-0" />
+                  Đấu giá
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="skip-property-btn"
+                  disabled={!isConnected}
+                  onClick={actions.onSkipProperty}
+                  className="min-h-[48px] py-2.5 px-3 rounded-xl font-extrabold text-xs sm:text-sm text-slate-100 bg-gradient-to-b from-slate-600 via-slate-700 to-slate-800 hover:from-slate-500 hover:to-slate-700 border-b-4 border-slate-950 active:border-b-0 active:translate-y-1 shadow-xl shadow-slate-950/60 transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <SkipForward className="w-4 h-4 shrink-0" />
+                  Bỏ qua
+                </button>
+              )}
             </div>
           ) : (
             <div className="text-xs text-slate-300 text-center">
-              Đang chờ <strong className="text-white">{activePlayer?.name}</strong> quyết định mua hoặc đấu giá...
+              Đang chờ <strong className="text-white">{activePlayer?.name}</strong>{' '}
+              {isIntlRule
+                ? 'quyết định mua hoặc đấu giá...'
+                : 'quyết định mua hoặc bỏ qua...'}
             </div>
           )}
         </div>
@@ -1458,6 +1475,21 @@ export function GameBoard({
                 </h1>
                 <span className="text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 shrink-0">
                   Lượt #{game.turnNumber}
+                </span>
+                <span
+                  data-testid="rule-mode-badge"
+                  title={
+                    isIntlRule
+                      ? 'Luật Quốc Tế: Không mua ô đất trống sẽ đưa ra Đấu giá'
+                      : 'Luật Việt Nam: Có thể bấm Bỏ qua nếu không muốn mua ô đất trống'
+                  }
+                  className={`inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
+                    isIntlRule
+                      ? 'bg-amber-500/20 text-amber-300 border-amber-400/35'
+                      : 'bg-teal-500/20 text-teal-200 border-teal-400/35'
+                  }`}
+                >
+                  {isIntlRule ? 'Luật: Quốc Tế' : 'Luật: Việt Nam'}
                 </span>
                 <span
                   className={`inline-flex items-center gap-1 text-xs font-semibold shrink-0 ${

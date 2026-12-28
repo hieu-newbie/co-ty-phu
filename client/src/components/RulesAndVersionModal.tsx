@@ -15,6 +15,7 @@ import {
   Landmark,
   Lock,
   Radio,
+  Scale,
   ShieldCheck,
   Sparkles,
   Table2,
@@ -250,6 +251,41 @@ export const RulesAndVersionModal = memo(function RulesAndVersionModal({
           {/* ============================================================== */}
           {activeTab === 'rules' && (
             <div data-testid="rules-content-rules" className="space-y-3">
+              {/* 2 Chế độ luật chơi: Việt Nam vs Quốc Tế */}
+              <div
+                data-testid="rules-mode-comparison"
+                className="rounded-2xl bg-slate-800/75 border border-indigo-400/25 p-3.5 space-y-2"
+              >
+                <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-teal-300">
+                  <Scale className="w-4 h-4 shrink-0" />
+                  2 Chế độ Luật chơi (Chọn trước khi bắt đầu)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                  <div className="rounded-xl bg-emerald-500/10 border border-emerald-400/35 p-3 space-y-1">
+                    <div className="font-extrabold text-emerald-300 flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      Luật Việt Nam (Dễ chơi — Mặc định)
+                    </div>
+                    <p className="text-[11px] text-slate-300 leading-relaxed">
+                      Khi dừng ở ô đất trống, người chơi (và AI Bot) có thể chọn{' '}
+                      <strong className="text-white">Mua đất</strong> hoặc bấm{' '}
+                      <strong className="text-emerald-200">Bỏ qua</strong>. Nếu bỏ qua, ô đất giữ nguyên trạng thái trống (chưa có chủ) và chuyển lượt bình thường, không mở đấu giá.
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl bg-amber-500/10 border border-amber-400/35 p-3 space-y-1">
+                    <div className="font-extrabold text-amber-300 flex items-center gap-1.5">
+                      <Gavel className="w-3.5 h-3.5 shrink-0" />
+                      Luật Quốc Tế (Chuẩn Monopoly)
+                    </div>
+                    <p className="text-[11px] text-slate-300 leading-relaxed">
+                      Khi dừng ở ô đất trống, nếu không mua (hoặc không đủ tiền), ô đất sẽ bắt buộc đưa ra{' '}
+                      <strong className="text-amber-200">Đấu giá công khai</strong> cho toàn bộ người chơi (và AI Bot) trong phòng trả giá.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
               {/* Khởi đầu & Lương */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="rounded-2xl bg-slate-800/65 border border-white/10 p-3.5 space-y-1.5">
@@ -394,7 +430,7 @@ export const RulesAndVersionModal = memo(function RulesAndVersionModal({
                     Đấu giá & Giao dịch
                   </div>
                   <p className="text-[11px] text-slate-300 leading-relaxed">
-                    Từ chối mua đất (hoặc thiếu tiền) sẽ mở <strong>Đấu giá 15s</strong> (reset về 8s mỗi lần có giá mới, bước giá +10tr, không trả quá số dư). Người chơi có thể tự do trao đổi đất (chưa xây nhà), tiền mặt và thẻ Ra Tù.
+                    Ở <strong>Luật Quốc Tế</strong>, từ chối mua đất sẽ mở <strong>Đấu giá 15s</strong> (reset về 8s mỗi lần có giá mới, bước giá +10tr); ở <strong>Luật Việt Nam</strong> có thể bấm <strong>Bỏ qua</strong> để giữ đất trống. Mọi người chơi tự do trao đổi đất (chưa xây nhà), tiền mặt và thẻ Ra Tù.
                   </p>
                 </div>
 

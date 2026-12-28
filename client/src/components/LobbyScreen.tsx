@@ -6,17 +6,19 @@ import {
   Check,
   Copy,
   Crown,
+  Gavel,
   Link2,
   LogOut,
   Play,
   Plus,
+  Scale,
   Users,
   Wifi,
   WifiOff,
   X,
 } from 'lucide-react';
 import { PLAYER_TOKENS, getTokenOption } from '@shared/boardData';
-import type { GameRoom, PlayerTokenId } from '@shared/types';
+import type { GameRoom, PlayerTokenId, RuleMode } from '@shared/types';
 import { InstallAppButton, IosInstallBanner } from './InstallAppBanner';
 import { LobbyChat } from './LobbyChat';
 import { TokenVectorIcon } from './TokenVectorIcon';
@@ -32,6 +34,7 @@ interface LobbyScreenProps {
   onInstallApp: () => void;
   onDismissIosHint: () => void;
   onSelectToken: (tokenId: PlayerTokenId) => void;
+  onSelectRuleMode: (ruleMode: RuleMode) => void;
   onAddBot: () => void;
   onRemoveBot: (botId: string) => void;
   onSendChat: (text: string) => void;
@@ -76,6 +79,7 @@ export function LobbyScreen({
   onInstallApp,
   onDismissIosHint,
   onSelectToken,
+  onSelectRuleMode,
   onAddBot,
   onRemoveBot,
   onSendChat,
@@ -487,8 +491,90 @@ export function LobbyScreen({
               </div>
             </section>
 
-            {/* Start Game Control Card */}
-            <section className="bg-slate-900/75 backdrop-blur-md rounded-2xl shadow-2xl border border-white/10 p-4 sm:p-5">
+            {/* Start Game & Rule Mode Control Card */}
+            <section className="bg-slate-900/75 backdrop-blur-md rounded-2xl shadow-2xl border border-white/10 p-4 sm:p-5 space-y-4">
+              {/* Chọn / Hiển thị chế độ luật chơi trước khi bắt đầu */}
+              <div className="space-y-2 pb-4 border-b border-white/10">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-slate-300">
+                    <Scale className="w-3.5 h-3.5 text-emerald-400" />
+                    Chế độ luật chơi
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    {me?.isHost
+                      ? 'Chủ phòng có thể đổi trước khi bắt đầu'
+                      : 'Chỉ xem • Do chủ phòng thiết lập'}
+                  </span>
+                </div>
+
+                <div
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-2"
+                  role="radiogroup"
+                  aria-label="Chế độ luật chơi trong phòng"
+                >
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={room.ruleMode !== 'INTL'}
+                    data-testid="lobby-rule-mode-vn"
+                    disabled={!me?.isHost || !isConnected}
+                    onClick={() => onSelectRuleMode('VN')}
+                    className={`text-left p-3 rounded-xl border transition ${
+                      room.ruleMode !== 'INTL'
+                        ? 'bg-emerald-500/15 border-emerald-400/70 shadow-md'
+                        : me?.isHost
+                          ? 'bg-slate-950/45 border-white/10 hover:border-white/25'
+                          : 'bg-slate-950/35 border-white/5 opacity-45'
+                    } ${me?.isHost ? 'cursor-pointer' : 'cursor-default'}`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs sm:text-sm font-extrabold text-white">
+                        Luật Việt Nam (Dễ chơi)
+                      </span>
+                      {room.ruleMode !== 'INTL' && (
+                        <span className="w-4 h-4 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center shrink-0">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-300 leading-snug">
+                      Vào ô đất trống có thể chọn Mua hoặc Bỏ qua (đất giữ nguyên trạng thái trống).
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={room.ruleMode === 'INTL'}
+                    data-testid="lobby-rule-mode-intl"
+                    disabled={!me?.isHost || !isConnected}
+                    onClick={() => onSelectRuleMode('INTL')}
+                    className={`text-left p-3 rounded-xl border transition ${
+                      room.ruleMode === 'INTL'
+                        ? 'bg-amber-500/15 border-amber-400/70 shadow-md'
+                        : me?.isHost
+                          ? 'bg-slate-950/45 border-white/10 hover:border-white/25'
+                          : 'bg-slate-950/35 border-white/5 opacity-45'
+                    } ${me?.isHost ? 'cursor-pointer' : 'cursor-default'}`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 text-xs sm:text-sm font-extrabold text-white">
+                        <Gavel className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        Luật Quốc Tế (Chuẩn)
+                      </span>
+                      {room.ruleMode === 'INTL' && (
+                        <span className="w-4 h-4 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center shrink-0">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-[11px] text-slate-300 leading-snug">
+                      Vào ô đất trống nếu không mua sẽ bắt buộc đưa ra Đấu giá công khai.
+                    </p>
+                  </button>
+                </div>
+              </div>
+
               {me?.isHost ? (
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>

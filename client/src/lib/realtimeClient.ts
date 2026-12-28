@@ -16,6 +16,7 @@ import type {
   RoomErrorCode,
   SelectTokenPayload,
   SendChatPayload,
+  SetRuleModePayload,
   SimpleActionResponse,
 } from '@shared/types';
 import { BotController } from '../engine/botController';
@@ -38,6 +39,7 @@ export type RealtimeEventName =
   | 'room:reconnect'
   | 'room:leave'
   | 'room:selectToken'
+  | 'room:setRuleMode'
   | 'room:chat'
   | 'room:start'
   | 'room:playAgain'
@@ -681,7 +683,8 @@ export class SupabaseRealtimeGameClient {
         HOST_LOCAL_SENDER_KEY,
         trimmedName,
         payload.tokenId,
-        chosenCode
+        chosenCode,
+        payload.ruleMode ?? 'VN'
       );
       if (!response.ok) return response;
 
@@ -1414,6 +1417,20 @@ export class SupabaseRealtimeGameClient {
           p?.tokenId
         );
         if (response.ok && room) this.broadcastRoomFromHost(room);
+        return response;
+      }
+
+      case 'room:setRuleMode': {
+        const p = rawPayload as SetRuleModePayload;
+        const { response, room, systemMessage } = this.roomManager.setRuleMode(
+          p?.roomCode ?? '',
+          p?.playerId ?? '',
+          p?.ruleMode
+        );
+        if (response.ok && room) {
+          this.broadcastRoomFromHost(room);
+          if (systemMessage) this.broadcastChatFromHost(systemMessage);
+        }
         return response;
       }
 

@@ -3,6 +3,7 @@ import { Loader2, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import type {
   GameRoom,
   PlayerTokenId,
+  RuleMode,
   SimpleActionResponse,
 } from '@shared/types';
 import { GameBoard, type GameActions } from './components/GameBoard';
@@ -46,6 +47,7 @@ export function App() {
 
   const [playerName, setPlayerName] = useState(initialProfile.playerName);
   const [tokenId, setTokenId] = useState<PlayerTokenId>(initialProfile.tokenId);
+  const [ruleMode, setRuleMode] = useState<RuleMode>('VN');
   const [initialRoomCode] = useState(readInitialRoomCodeFromUrl);
 
   // Kiến trúc Client-only Supabase Realtime: luôn sẵn sàng tạo/vào phòng ngay lập tức
@@ -249,6 +251,7 @@ export function App() {
     const response = await realtimeClient.createRoom({
       playerName: trimmed,
       tokenId,
+      ruleMode,
     });
     setIsSubmitting(false);
     setSubmitStatusText(null);
@@ -344,6 +347,18 @@ export function App() {
           setErrorMessage(response.message);
         }
       });
+  };
+
+  const handleSelectRuleModeInLobby = (nextRuleMode: RuleMode) => {
+    if (!room || !playerId) return;
+    setRuleMode(nextRuleMode);
+    void realtimeClient
+      .emitAction('room:setRuleMode', {
+        roomCode: room.code,
+        playerId,
+        ruleMode: nextRuleMode,
+      })
+      .then(handleActionResponse);
   };
 
   const roomCode = room?.code ?? null;
@@ -554,6 +569,7 @@ export function App() {
         <HomeScreen
           playerName={playerName}
           tokenId={tokenId}
+          ruleMode={ruleMode}
           initialRoomCode={initialRoomCode}
           isSubmitting={isSubmitting}
           submitStatusText={submitStatusText}
@@ -564,6 +580,7 @@ export function App() {
           onDismissIosHint={pwaInstall.dismissIos}
           onPlayerNameChange={handlePlayerNameChange}
           onTokenChange={handleTokenChange}
+          onRuleModeChange={setRuleMode}
           onCreateRoom={() => {
             void handleCreateRoom();
           }}
@@ -585,6 +602,7 @@ export function App() {
           onInstallApp={pwaInstall.promptInstall}
           onDismissIosHint={pwaInstall.dismissIos}
           onSelectToken={handleSelectTokenInLobby}
+          onSelectRuleMode={handleSelectRuleModeInLobby}
           onAddBot={handleAddBot}
           onRemoveBot={handleRemoveBot}
           onSendChat={handleSendChat}

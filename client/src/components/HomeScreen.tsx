@@ -3,14 +3,15 @@ import {
   AlertCircle,
   BookOpen,
   Check,
+  Gavel,
   KeyRound,
   PlusCircle,
   Radio,
-  Sparkles,
+  Scale,
   Users,
 } from 'lucide-react';
 import { BOARD_TILES, GAME_CONFIG, PLAYER_TOKENS } from '@shared/boardData';
-import type { PlayerTokenId } from '@shared/types';
+import type { PlayerTokenId, RuleMode } from '@shared/types';
 import { APP_VERSION } from '../lib/appVersion';
 import { normalizeRoomPin } from '../lib/realtimeClient';
 import { InstallAppButton, IosInstallBanner } from './InstallAppBanner';
@@ -19,6 +20,7 @@ import { TokenVectorIcon } from './TokenVectorIcon';
 interface HomeScreenProps {
   playerName: string;
   tokenId: PlayerTokenId;
+  ruleMode: RuleMode;
   initialRoomCode: string;
   isSubmitting: boolean;
   submitStatusText?: string | null;
@@ -29,6 +31,7 @@ interface HomeScreenProps {
   onDismissIosHint: () => void;
   onPlayerNameChange: (name: string) => void;
   onTokenChange: (tokenId: PlayerTokenId) => void;
+  onRuleModeChange: (ruleMode: RuleMode) => void;
   onCreateRoom: () => void;
   onJoinRoom: (roomCode: string) => void;
   onClearError: () => void;
@@ -38,6 +41,7 @@ interface HomeScreenProps {
 export function HomeScreen({
   playerName,
   tokenId,
+  ruleMode,
   initialRoomCode,
   isSubmitting,
   submitStatusText,
@@ -48,6 +52,7 @@ export function HomeScreen({
   onDismissIosHint,
   onPlayerNameChange,
   onTokenChange,
+  onRuleModeChange,
   onCreateRoom,
   onJoinRoom,
   onClearError,
@@ -339,16 +344,100 @@ export function HomeScreen({
 
                 {activeTab === 'create' ? (
                   <form onSubmit={handleCreateSubmit} className="space-y-4">
-                    <div className="rounded-xl bg-indigo-500/10 border border-indigo-400/25 p-4 space-y-2.5">
-                      <div className="flex items-center gap-2 text-indigo-200 font-bold text-sm">
-                        <Sparkles className="w-4 h-4 text-indigo-400" />
-                        <span>Phòng chơi riêng tư với mã PIN</span>
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-200">
+                          <Scale className="w-4 h-4 text-emerald-400" />
+                          Chọn chế độ luật chơi
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          Đổi được ở phòng chờ
+                        </span>
                       </div>
-                      <ul className="text-xs sm:text-sm text-slate-300 space-y-1.5">
-                        <li>• Tạo mã PIN 6 ký tự đồng bộ thời gian thực qua Supabase Realtime</li>
-                        <li>• Chơi cùng 2–6 bạn bè (xuyên tường lửa / 4G / Wi-Fi) hoặc thêm AI Bot</li>
-                        <li>• Không cần cài đặt, chạy mượt trên máy tính và điện thoại</li>
-                      </ul>
+
+                      <div
+                        className="grid grid-cols-1 gap-2"
+                        role="radiogroup"
+                        aria-label="Chế độ luật chơi"
+                      >
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={ruleMode === 'VN'}
+                          data-testid="rule-mode-vn"
+                          onClick={() => onRuleModeChange('VN')}
+                          className={`relative w-full text-left p-3.5 rounded-xl border transition cursor-pointer ${
+                            ruleMode === 'VN'
+                              ? 'bg-emerald-500/15 border-emerald-400/70 shadow-lg shadow-emerald-950/35'
+                              : 'bg-slate-900/60 border-white/10 hover:border-white/25 hover:bg-slate-800/70'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="space-y-1 min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-sm font-extrabold text-white">
+                                  Luật Việt Nam (Dễ chơi)
+                                </span>
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-500/25 text-emerald-300 border border-emerald-400/35">
+                                  Mặc định
+                                </span>
+                              </div>
+                              <p className="text-xs text-slate-300 leading-relaxed">
+                                Vào ô đất trống có thể chọn Mua hoặc Bỏ qua (đất giữ nguyên trạng thái trống).
+                              </p>
+                            </div>
+                            <span
+                              className={`shrink-0 mt-0.5 w-5 h-5 rounded-full flex items-center justify-center border transition ${
+                                ruleMode === 'VN'
+                                  ? 'bg-emerald-500 border-emerald-300 text-slate-950'
+                                  : 'border-white/25 bg-slate-950/60'
+                              }`}
+                            >
+                              {ruleMode === 'VN' && (
+                                <Check className="w-3 h-3 stroke-[3]" />
+                              )}
+                            </span>
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={ruleMode === 'INTL'}
+                          data-testid="rule-mode-intl"
+                          onClick={() => onRuleModeChange('INTL')}
+                          className={`relative w-full text-left p-3.5 rounded-xl border transition cursor-pointer ${
+                            ruleMode === 'INTL'
+                              ? 'bg-amber-500/15 border-amber-400/70 shadow-lg shadow-amber-950/35'
+                              : 'bg-slate-900/60 border-white/10 hover:border-white/25 hover:bg-slate-800/70'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="space-y-1 min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <Gavel className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                                <span className="text-sm font-extrabold text-white">
+                                  Luật Quốc Tế (Chuẩn)
+                                </span>
+                              </div>
+                              <p className="text-xs text-slate-300 leading-relaxed">
+                                Vào ô đất trống nếu không mua sẽ bắt buộc đưa ra Đấu giá công khai.
+                              </p>
+                            </div>
+                            <span
+                              className={`shrink-0 mt-0.5 w-5 h-5 rounded-full flex items-center justify-center border transition ${
+                                ruleMode === 'INTL'
+                                  ? 'bg-amber-400 border-amber-200 text-slate-950'
+                                  : 'border-white/25 bg-slate-950/60'
+                              }`}
+                            >
+                              {ruleMode === 'INTL' && (
+                                <Check className="w-3 h-3 stroke-[3]" />
+                              )}
+                            </span>
+                          </div>
+                        </button>
+                      </div>
                     </div>
 
                     <button

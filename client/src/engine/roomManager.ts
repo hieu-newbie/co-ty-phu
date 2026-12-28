@@ -9,6 +9,7 @@ import type {
   Player,
   PlayerTokenId,
   RoomActionResponse,
+  RuleMode,
   SimpleActionResponse,
 } from '@shared/types';
 import { GameEngine } from './gameEngine';
@@ -44,6 +45,10 @@ function normalizePlayerName(raw: string): string {
 
 function isValidTokenId(tokenId: string): tokenId is PlayerTokenId {
   return PLAYER_TOKENS.some((t) => t.id === tokenId);
+}
+
+function normalizeRuleMode(mode?: string): RuleMode {
+  return mode === 'INTL' ? 'INTL' : 'VN';
 }
 
 interface PeerBinding {
@@ -105,6 +110,7 @@ export class HostRoomManager {
   /** Khôi phục phòng của Chủ phòng sau khi F5 */
   public restoreHostRoom(room: GameRoom, hostPeerKey: string): GameRoom {
     const cloned: GameRoom = JSON.parse(JSON.stringify(room)) as GameRoom;
+    cloned.ruleMode = normalizeRuleMode(cloned.ruleMode);
     cloned.stateVersion =
       typeof cloned.stateVersion === 'number' && cloned.stateVersion >= 1
         ? cloned.stateVersion
@@ -184,7 +190,8 @@ export class HostRoomManager {
     hostPeerKey: string,
     rawName: string,
     tokenId: PlayerTokenId,
-    forcedRoomCode?: string
+    forcedRoomCode?: string,
+    preferredRuleMode: RuleMode = 'VN'
   ): { response: RoomActionResponse; systemMessage?: ChatMessage } {
     const name = normalizePlayerName(rawName);
     if (name.length < 2 || name.length > 20) {
@@ -200,6 +207,7 @@ export class HostRoomManager {
     const safeTokenId: PlayerTokenId = isValidTokenId(tokenId)
       ? tokenId
       : PLAYER_TOKENS[0].id;
+    const safeRuleMode = normalizeRuleMode(preferredRuleMode);
     const tokenOption = getTokenOption(safeTokenId);
     const roomCode = forcedRoomCode
       ? normalizeRoomCode(forcedRoomCode)
@@ -227,6 +235,7 @@ export class HostRoomManager {
     const room: GameRoom = {
       code: roomCode,
       status: 'waiting',
+      ruleMode: safeRuleMode,
       maxPlayers: GAME_CONFIG.MAX_PLAYERS,
       minPlayers: GAME_CONFIG.MIN_PLAYERS,
       createdAt: now,
@@ -236,9 +245,11 @@ export class HostRoomManager {
       gameState: null,
     };
 
+    const ruleLabel =
+      safeRuleMode === 'INTL' ? 'Luật Quốc Tế (Chuẩn)' : 'Luật Việt Nam (Dễ chơi)';
     const systemMessage = this.createSystemMessage(
       roomCode,
-      `${name} đã tạo phòng ${roomCode}. Gửi mã PIN cho bạn bè hoặc bấm "+ Thêm Bot" để chơi ngay!`
+      `${name} đã tạo phòng ${roomCode} (${ruleLabel}). Gửi mã PIN cho bạn bè hoặc bấm "+ Thêm Bot" để chơi ngay!`
     );
     this.appendChatMessage(room, systemMessage);
 
@@ -652,6 +663,68 @@ export class HostRoomManager {
     player.color = tokenOption.color;
 
     return { response: { ok: true }, room };
+  }
+
+  /** Chủ phòng đổi chế độ luật chơi ('VN' | 'INTL') ngay tại sảnh chờ trước khi bắt đầu ván */
+  public setRuleMode(
+    rawRoomCode: string,
+    requesterId: string,
+    rawRuleMode: RuleMode
+  ): {
+    response: SimpleActionResponse;
+    room?: GameRoom;
+    systemMessage?: ChatMessage;
+  } {
+    const roomCode = normalizeRoomCode(rawRoomCode);
+    const room = this.rooms.get(roomCode);
+    if (!room) {
+      return {
+        response: {
+          ok: false,
+          code: 'ROOM_NOT_FOUND',
+          message: 'Phòng không tồn tại.',
+        },
+      };
+    }
+
+    const caller = room.players.find((p) => p.id === requesterId);
+    if (!caller || !caller.isHost) {
+      return {
+        response: {
+          ok: false,
+          code: 'NOT_HOST',
+          message: 'Chỉ chủ phòng mới có quyền thay đổi chế độ luật chơi.',
+        },
+      };
+    }
+
+    if (room.status !== 'waiting') {
+      return {
+        response: {
+          ok: false,
+          code: 'GAME_ALREADY_STARTED',
+          message: 'Không thể đổi luật chơi khi ván đấu đã bắt đầu.',
+        },
+      };
+    }
+
+    const nextMode = normalizeRuleMode(rawRuleMode);
+    if (room.ruleMode === nextMode) {
+      return { response: { ok: true }, room };
+    }
+
+    room.ruleMode = nextMode;
+    const label =
+      nextMode === 'INTL'
+        ? 'Luật Quốc Tế (bắt buộc mua hoặc đấu giá)'
+        : 'Luật Việt Nam (được bấm Bỏ qua nếu không mua)';
+    const systemMessage = this.createSystemMessage(
+      room.code,
+      `Chủ phòng đã chuyển chế độ sang ${label}.`
+    );
+    this.appendChatMessage(room, systemMessage);
+
+    return { response: { ok: true }, room, systemMessage };
   }
 
   public addChatMessage(
