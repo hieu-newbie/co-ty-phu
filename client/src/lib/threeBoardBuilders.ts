@@ -588,7 +588,7 @@ export function create3DPlotStructure(
   const padMat = createSidewalkPbrMaterial(
     2,
     2,
-    isMortgaged ? 0x94a3b8 : 0xf2ece1
+    isMortgaged ? 0x8a929c : 0xd0c7b8
   );
   const pad = new THREE.Mesh(new THREE.BoxGeometry(lotW, 0.12, lotD), padMat);
   pad.position.y = 0.06;
@@ -642,8 +642,10 @@ export function create3DPlotStructure(
     metalness: 0.25,
   });
   const creamTrimMat = new THREE.MeshStandardMaterial({
-    color: 0xfff8e7,
-    roughness: 0.55,
+    color: 0xe0d3ba,
+    roughness: 0.72,
+    metalness: 0.0,
+    envMapIntensity: 0.35,
   });
   const woodDarkMat = new THREE.MeshStandardMaterial({
     color: 0x5c2d16,
@@ -2291,7 +2293,7 @@ function createCityEnvironment(pickableMeshes: THREE.Object3D[]): THREE.Group {
   const env = new THREE.Group();
 
   const parkGrassTex = getParkGrassTexture();
-  const parkWalkwayMat = createSidewalkPbrMaterial(10, 10, 0xf2ece1);
+  const parkWalkwayMat = createSidewalkPbrMaterial(10, 10, 0xd0c7b8);
 
   // Mặt nền thành phố mở rộng
   const ground = new THREE.Mesh(
@@ -2559,11 +2561,12 @@ function createCityEnvironment(pickableMeshes: THREE.Object3D[]): THREE.Group {
   // ==========================================================================
   // VỈA HÈ GẠCH BLOCK PBR THẬT, TƯỜNG RÀO TRỤ ĐÁ CON TIỆN, ĐÈN CỔ ĐIỂN HÀ NỘI & CÂY 20 CỤM LÁ
   // ==========================================================================
-  const sidewalkMat = createSidewalkPbrMaterial(18, 1, 0xf2ece1);
+  const sidewalkMat = createSidewalkPbrMaterial(18, 1, 0xd0c7b8);
   const curbMat = new THREE.MeshStandardMaterial({
-    color: 0xc4bcb0,
-    roughness: 0.76,
-    metalness: 0.04,
+    color: 0xa89f92,
+    roughness: 0.86,
+    metalness: 0.0,
+    envMapIntensity: 0.3,
   });
   const railingMat = new THREE.MeshStandardMaterial({
     color: 0x1b362f,
@@ -2635,7 +2638,12 @@ function createCityEnvironment(pickableMeshes: THREE.Object3D[]): THREE.Group {
     roughness: 0.36,
     metalness: 0.12,
   });
-  const bgTrimMat = new THREE.MeshStandardMaterial({ color: 0xf7eed8, roughness: 0.58 });
+  const bgTrimMat = new THREE.MeshStandardMaterial({
+    color: 0xdccfb8,
+    roughness: 0.74,
+    metalness: 0.0,
+    envMapIntensity: 0.35,
+  });
 
   const roadPbrMaps = getAsphaltPbrSurfaceMaps();
   const asphaltFillMat = new THREE.MeshStandardMaterial({
@@ -2646,9 +2654,10 @@ function createCityEnvironment(pickableMeshes: THREE.Object3D[]): THREE.Group {
       : roadPbrMaps.bumpMap
         ? { bumpMap: roadPbrMaps.bumpMap, bumpScale: 0.045 }
         : {}),
-    color: 0x808792,
-    roughness: 0.88,
-    metalness: 0.04,
+    color: 0x525861,
+    roughness: 0.94,
+    metalness: 0.0,
+    envMapIntensity: 0.22,
   });
   const yellowDashMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
@@ -2914,8 +2923,9 @@ export function create40BoardTileNodes(): {
         : roadPbrMaps.bumpMap
           ? { bumpMap: roadPbrMaps.bumpMap, bumpScale: 0.045 }
           : {}),
-      roughness: 0.88,
-      metalness: 0.05,
+      roughness: 0.94,
+      metalness: 0.0,
+      envMapIntensity: 0.22,
     });
 
     const slabMesh = new THREE.Mesh(new THREE.BoxGeometry(sx, ROAD_Y, sz), [
@@ -2932,14 +2942,16 @@ export function create40BoardTileNodes(): {
     tileGroup.add(slabMesh);
     pickableMeshes.push(slabMesh);
 
-    // Khung chữ nhật 4 cạnh phát sáng dịu (emissive) sát mặt đường cho từng ô (giống Ảnh 1 & Ảnh 2)
+    // Khung chữ nhật 4 cạnh màu đậm phát sáng dịu (emissive 0.42 chống chói lóa, sắc nét trên nền nhựa tối)
     if (!layout.isCorner) {
       const accentHex = getTileAccentColor(tile);
       const glowBorderMat = new THREE.MeshStandardMaterial({
         color: new THREE.Color(accentHex),
         emissive: new THREE.Color(accentHex),
-        emissiveIntensity: 0.85,
-        roughness: 0.28,
+        emissiveIntensity: 0.42,
+        roughness: 0.48,
+        metalness: 0.0,
+        envMapIntensity: 0.25,
       });
 
       const innerStrip = new THREE.Mesh(

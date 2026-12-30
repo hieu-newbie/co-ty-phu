@@ -409,7 +409,7 @@ export default function Board3DViewport({
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 0.82;
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
     renderer.domElement.style.display = 'block';
@@ -420,10 +420,10 @@ export default function Board3DViewport({
     // Tải trước song song các model `.glb` có sẵn trong `public/models/` (không gửi 404 nếu thư mục trống)
     preloadAvailableGlbModels();
 
-    // Bầu trời Nắng Chiều Vàng Ấm + sương mù màu nắng vàng ấm (#EFE3CE) giống 2 ảnh minh họa
+    // Bầu trời Nắng Chiều Vàng Ấm + sương mù ấm dịu nhẹ (#e8dcc8, mật độ 0.0072 giữ rõ nét nhà xa)
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#EFE3CE');
-    const sceneFog = new THREE.FogExp2('#EFE3CE', 0.0125);
+    scene.background = new THREE.Color('#e8dcc8');
+    const sceneFog = new THREE.FogExp2('#e8dcc8', 0.0072);
     scene.fog = sceneFog;
     const fallbackSkyDome = createDaylightSkyDome();
     scene.add(fallbackSkyDome);
@@ -437,7 +437,7 @@ export default function Board3DViewport({
       0.04
     );
     scene.environment = activeEnvRT.texture;
-    scene.environmentIntensity = 0.56;
+    scene.environmentIntensity = 0.38;
 
     let isDisposed = false;
     if (isTextureAssetAvailable('sunset.hdr')) {
@@ -456,10 +456,10 @@ export default function Board3DViewport({
           const oldEnvRT = activeEnvRT;
           activeEnvRT = hdrEnvRT;
           scene.environment = hdrEnvRT.texture;
-          scene.environmentIntensity = 0.82;
+          scene.environmentIntensity = 0.42;
           scene.background = hdrEnvRT.texture;
           scene.backgroundBlurriness = 0.025;
-          scene.backgroundIntensity = 1.04;
+          scene.backgroundIntensity = 0.88;
           fallbackSkyDome.visible = false;
           oldEnvRT?.dispose();
         },
@@ -473,19 +473,16 @@ export default function Board3DViewport({
     // FOV 54° rộng thoáng chuẩn game góc nhìn thứ ba sát mặt đường
     const camera = new THREE.PerspectiveCamera(54, initW / initH, 0.25, 195);
 
-    // Ánh sáng Golden Hour học theo 2 ảnh minh họa:
-    // - DirectionalLight góc nghiêng thấp (44, 24, 20) chiếu nắng chiều vàng ấm tạo bóng đổ dài rõ trên mặt nhựa đường
-    // - HemisphereLight trời xanh nhạt + phản xạ đất nắng ấm
-    const hemiLight = new THREE.HemisphereLight('#E3F2FD', '#EBD5B3', 0.92);
+    // Hệ ánh sáng Golden Hour cân bằng chuẩn (không cộng dồn cháy sáng):
+    // - HemisphereLight trời xanh ấm #c7dff7 + phản xạ đất ấm #8c7a6b (0.52)
+    // - DirectionalLight nắng chiều #ffd8a8 (1.45) chiếu góc nghiêng đổ bóng dài sắc nét
+    const hemiLight = new THREE.HemisphereLight('#c7dff7', '#8c7a6b', 0.52);
     scene.add(hemiLight);
-
-    const ambientFill = new THREE.AmbientLight('#FFF3D6', 0.14);
-    scene.add(ambientFill);
 
     const isMobileViewport = window.innerWidth < 768;
     const shadowSize = isMobileViewport ? 1024 : 2048;
 
-    const sunLight = new THREE.DirectionalLight('#FFE4A0', 2.45);
+    const sunLight = new THREE.DirectionalLight('#ffd8a8', 1.45);
     sunLight.position.set(44, 24, 20);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.set(shadowSize, shadowSize);
@@ -495,13 +492,9 @@ export default function Board3DViewport({
     sunLight.shadow.camera.right = 35;
     sunLight.shadow.camera.top = 35;
     sunLight.shadow.camera.bottom = -35;
-    sunLight.shadow.bias = -0.00045;
-    sunLight.shadow.normalBias = 0.02;
+    sunLight.shadow.bias = -0.0005;
+    sunLight.shadow.normalBias = 0.022;
     scene.add(sunLight);
-
-    const skyFillLight = new THREE.DirectionalLight('#BAE6FD', 0.34);
-    skyFillLight.position.set(-28, 22, -26);
-    scene.add(skyFillLight);
 
     const { boardGroup, tileNodes, pickableMeshes } = create40BoardTileNodes();
     scene.add(boardGroup);
@@ -900,9 +893,9 @@ export default function Board3DViewport({
       }
       camera.lookAt(tmpLookTarget);
 
-      // Chỉnh mật độ sương mù linh hoạt: 0.0125 ở Góc sát đường (nắng chiều ấm dịu) và 0.0055 ở Toàn bàn
+      // Chỉnh mật độ sương mù linh hoạt: 0.0072 ở Góc sát đường (giữ rõ đường nét dãy nhà xa) và 0.0045 ở Toàn bàn
       const targetFogDensity =
-        runtime.cameraPreset === 'overview' ? 0.0055 : 0.0125;
+        runtime.cameraPreset === 'overview' ? 0.0045 : 0.0072;
       sceneFog.density = THREE.MathUtils.lerp(
         sceneFog.density,
         targetFogDensity,

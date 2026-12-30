@@ -368,16 +368,16 @@ export function getApproachAsphaltTexture(): THREE.Texture {
     canvas.height = 256;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      ctx.fillStyle = '#3b424d';
+      ctx.fillStyle = '#2d3239';
       ctx.fillRect(0, 0, 256, 256);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
+      ctx.fillStyle = 'rgba(10, 14, 22, 0.22)';
       ctx.fillRect(0, 50, 256, 36);
       ctx.fillRect(0, 170, 256, 36);
       for (let i = 0; i < 2800; i += 1) {
         const x = (i * 89 + 17) % 256;
         const y = (i * 137 + 41) % 256;
         ctx.fillStyle =
-          i % 3 === 0 ? 'rgba(255,255,255,0.068)' : 'rgba(15,23,42,0.16)';
+          i % 3 === 0 ? 'rgba(255,255,255,0.055)' : 'rgba(12,16,24,0.2)';
         ctx.fillRect(x, y, 2, 2);
       }
     }
@@ -391,11 +391,11 @@ export function getApproachAsphaltTexture(): THREE.Texture {
   });
 }
 
-/** Vật liệu gạch block lát vỉa hè (ưu tiên `sidewalk_diff/rough/nor.jpg` thật từ Poly Haven) */
+/** Vật liệu gạch block lát vỉa hè (ưu tiên `sidewalk_diff/rough/nor.jpg` thật, giữ tông đá ấm trầm không chói) */
 export function createSidewalkPbrMaterial(
   repeatX = 18,
   repeatY = 1,
-  tintHex = 0xf4eee4
+  tintHex = 0xd2c9bc
 ): THREE.MeshStandardMaterial {
   const realDiff = loadLocalPbrTexture('sidewalk_diff.jpg', {
     srgb: true,
@@ -420,8 +420,9 @@ export function createSidewalkPbrMaterial(
       normalMap: realNor,
       normalScale: new THREE.Vector2(0.85, 0.85),
       color: tintHex,
-      roughness: 0.9,
-      metalness: 0.04,
+      roughness: 0.93,
+      metalness: 0.0,
+      envMapIntensity: 0.32,
     });
   }
 
@@ -431,8 +432,9 @@ export function createSidewalkPbrMaterial(
     bumpMap: proc.bumpMap,
     bumpScale: 0.04,
     color: tintHex,
-    roughness: 0.82,
-    metalness: 0.04,
+    roughness: 0.9,
+    metalness: 0.0,
+    envMapIntensity: 0.32,
   });
 }
 
@@ -512,17 +514,17 @@ export function getSidewalkTextures(): {
   return { map, bumpMap };
 }
 
-/** Vật liệu tường vữa phố cổ Việt Nam (ưu tiên `stucco_diff/rough/nor.jpg` thật + pha màu phố cổ Hà Nội/Hội An) */
+/** Vật liệu tường vữa phố cổ Việt Nam tông vàng kem / be trầm ấm (không bị cháy trắng bệch dưới nắng chiều) */
 export function createVietnamWallPbrMaterial(
   tone: VietnamWallTone
 ): THREE.MeshStandardMaterial {
   const toneTint: Record<VietnamWallTone, number> = {
-    ochre: 0xebd093,
-    cream: 0xf4ead4,
-    apricot: 0xebc3a1,
-    sage: 0xcfdcc9,
-    colonialGold: 0xf4de9e,
-    terracottaWall: 0xdca082,
+    ochre: 0xd0ae6c,
+    cream: 0xd8cbb2,
+    apricot: 0xd2a17e,
+    sage: 0xb1c1a9,
+    colonialGold: 0xdbc07b,
+    terracottaWall: 0xc08264,
   };
 
   const realDiff = loadLocalPbrTexture('stucco_diff.jpg', {
@@ -548,8 +550,9 @@ export function createVietnamWallPbrMaterial(
       normalMap: realNor,
       normalScale: new THREE.Vector2(0.75, 0.75),
       color: toneTint[tone],
-      roughness: 0.92,
-      metalness: 0.02,
+      roughness: 0.94,
+      metalness: 0.0,
+      envMapIntensity: 0.36,
     });
   }
 
@@ -557,8 +560,9 @@ export function createVietnamWallPbrMaterial(
     map: getVietnamWallTexture(tone),
     bumpMap: getStuccoBumpTexture(),
     bumpScale: 0.028,
-    roughness: 0.76,
-    metalness: 0.02,
+    roughness: 0.88,
+    metalness: 0.0,
+    envMapIntensity: 0.36,
   });
 }
 
@@ -584,10 +588,10 @@ export function createClayRoofPbrMaterial(
 
   if (realDiff && realRough && realNor) {
     const tint: Record<ClayRoofTone, number> = {
-      terracotta: 0xf7cdb8,
-      agedRed: 0xdca593,
-      jade: 0x4db59a,
-      imperialCrimson: 0xc9767a,
+      terracotta: 0xdfb19b,
+      agedRed: 0xc28b79,
+      jade: 0x3f9c83,
+      imperialCrimson: 0xb26266,
     };
     return new THREE.MeshStandardMaterial({
       map: realDiff,
@@ -595,15 +599,17 @@ export function createClayRoofPbrMaterial(
       normalMap: realNor,
       normalScale: new THREE.Vector2(1.0, 1.0),
       color: tint[tone],
-      roughness: 0.85,
-      metalness: 0.04,
+      roughness: 0.88,
+      metalness: 0.0,
+      envMapIntensity: 0.38,
     });
   }
 
   return new THREE.MeshStandardMaterial({
     map: getClayRoofTileTexture(tone),
-    roughness: 0.62,
-    metalness: 0.05,
+    roughness: 0.78,
+    metalness: 0.0,
+    envMapIntensity: 0.38,
   });
 }
 
@@ -949,12 +955,12 @@ export function createBoardRoadTileTexture(
     const h = canvas.height;
     const accent = getTileAccentColor(tile);
 
-    // 1. Nền nhựa đường xám than ấm tự nhiên
-    ctx.fillStyle = isMortgaged ? '#4a5059' : '#3a404a';
+    // 1. Nền nhựa đường xám than đậm tự nhiên (#2b3035 - #31373e) chống bạc màu & tăng tương phản chữ
+    ctx.fillStyle = isMortgaged ? '#3c424a' : '#2c3138';
     ctx.fillRect(0, 0, w, h);
 
     if (!isCorner) {
-      ctx.fillStyle = 'rgba(20, 24, 32, 0.16)';
+      ctx.fillStyle = 'rgba(12, 16, 22, 0.22)';
       ctx.fillRect(0, h * 0.2, w, h * 0.16);
       ctx.fillRect(0, h * 0.64, w, h * 0.16);
     }
@@ -964,7 +970,7 @@ export function createBoardRoadTileTexture(
       const gx = (i * 73 + tile.id * 29 + (i >> 4) * 11) % w;
       const gy = (i * 131 + tile.id * 53 + (i >> 5) * 17) % h;
       ctx.fillStyle =
-        i % 3 === 0 ? 'rgba(255, 250, 240, 0.072)' : 'rgba(15, 20, 30, 0.16)';
+        i % 3 === 0 ? 'rgba(235, 232, 225, 0.052)' : 'rgba(10, 14, 20, 0.22)';
       ctx.fillRect(gx, gy, 2, 2);
     }
 
@@ -1041,65 +1047,65 @@ export function createBoardRoadTileTexture(
       ctx.fillStyle = botShade;
       ctx.fillRect(0, h - 38, w, 38);
 
-      // 2. KHUNG CHỮ NHẬT PHÁT SÁNG 4 CẠNH GIỐNG ẢNH MẪU (Property Luminous Border)
+      // 2. KHUNG CHỮ NHẬT 4 CẠNH MÀU ĐẬM RÕ NÉT (tiết chế chói lóa, tương phản cao trên nền nhựa tối)
       ctx.save();
       ctx.shadowColor = accent;
-      ctx.shadowBlur = 22;
+      ctx.shadowBlur = 12;
       ctx.strokeStyle = accent;
-      ctx.lineWidth = 16;
+      ctx.lineWidth = 14;
       ctx.strokeRect(10, 14, w - 20, h - 28);
       ctx.restore();
 
-      // Lõi sáng trắng mảnh bên trong viền màu tạo cảm giác phát sáng tinh tế
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
-      ctx.lineWidth = 2.5;
+      // Đường lõi mảnh sáng dịu bên trong viền phân ô
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 2;
       ctx.strokeRect(10, 14, w - 20, h - 28);
 
       // Dải nhận diện màu chủ sở hữu sát mép trong nếu ô đất đã có chủ
       if (ownerColor) {
         ctx.save();
         ctx.shadowColor = ownerColor;
-        ctx.shadowBlur = 14;
+        ctx.shadowBlur = 10;
         ctx.fillStyle = ownerColor;
         ctx.fillRect(18, 24, w - 36, 12);
         ctx.fillRect(18, h - 36, w - 36, 12);
         ctx.restore();
       }
 
-      // Vạch vàng đứt ở tim đường (chỉ vẽ hai đầu để chừa khoảng trung tâm sạch đẹp cho chữ)
-      ctx.fillStyle = '#facc15';
+      // Vạch vàng đứt ở tim đường (chừa trung tâm cho chữ tên ô & giá tiền)
+      ctx.fillStyle = '#eab308';
       ctx.fillRect(24, h / 2 - 5, 58, 10);
       ctx.fillRect(w - 82, h / 2 - 5, 58, 10);
 
-      // 3. CHỮ TÊN Ô & GIÁ TIỀN XOAY ĐỨNG (-90°) SẮC NÉT GIỐNG ẢNH 1 & ẢNH 2
+      // 3. CHỮ TÊN Ô & GIÁ TIỀN XOAY ĐỨNG (-90°) TƯƠNG PHẢN CỰC CAO TRÊN NHỰA ĐƯỜNG XÁM THAN ĐẬM
       ctx.save();
       ctx.translate(w / 2, h / 2);
       ctx.rotate(-Math.PI / 2);
 
-      const textMaxW = h - 76;
+      const textMaxW = h - 72;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
       ctx.miterLimit = 2;
 
       ctx.font = '900 48px "Be Vietnam Pro", system-ui, sans-serif';
-      ctx.strokeStyle = 'rgba(10, 14, 24, 0.96)';
-      ctx.lineWidth = 10;
+      ctx.strokeStyle = 'rgba(8, 11, 18, 0.98)';
+      ctx.lineWidth = 11;
       ctx.fillStyle = '#ffffff';
       drawWrappedOutlinedText(ctx, tile.shortName, 0, -52, textMaxW, 48, 1);
 
       const price = getTilePriceLabel(tile);
       if (price) {
         ctx.font = '900 46px "JetBrains Mono", monospace';
-        ctx.strokeStyle = 'rgba(10, 14, 24, 0.96)';
-        ctx.lineWidth = 10;
-        ctx.fillStyle = tile.type === 'tax' ? '#fda4af' : '#fef08a';
+        ctx.strokeStyle = 'rgba(8, 11, 18, 0.98)';
+        ctx.lineWidth = 11;
+        ctx.fillStyle = tile.type === 'tax' ? '#fb7185' : '#fde047';
         ctx.strokeText(price, 0, 56, textMaxW);
         ctx.fillText(price, 0, 56, textMaxW);
       } else {
         ctx.font = '900 32px "Be Vietnam Pro", system-ui, sans-serif';
-        ctx.strokeStyle = 'rgba(10, 14, 24, 0.94)';
-        ctx.lineWidth = 8;
+        ctx.strokeStyle = 'rgba(8, 11, 18, 0.96)';
+        ctx.lineWidth = 9;
         ctx.fillStyle = '#fde047';
         const sub =
           tile.type === 'chance'
