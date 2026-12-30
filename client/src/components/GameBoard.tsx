@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
   BookOpen,
   Bot,
+  Box,
   Building2,
   Bus,
   CheckCircle2,
@@ -51,6 +52,11 @@ import {
   fireVictoryConfetti,
 } from '../lib/confetti';
 import { soundEngine } from '../lib/sound';
+import {
+  loadBoardViewMode,
+  saveBoardViewMode,
+  type BoardViewMode,
+} from '../lib/storage';
 import { AssetManagerContent, AssetManagerModal } from './AssetManagerModal';
 import { AuctionModal } from './AuctionModal';
 import {
@@ -75,6 +81,8 @@ import {
   type TradeDraftPayload,
 } from './TradeModal';
 import { VictoryModal } from './VictoryModal';
+
+const Board3DViewport = lazy(() => import('./Board3DViewport'));
 
 export interface GameActions extends PropertyManagementCallbacks {
   onRollDice: () => void;
@@ -168,6 +176,14 @@ export function GameBoard({
   const [showTradeModal, setShowTradeModal] = useState(false);
   const [confirmBankrupt, setConfirmBankrupt] = useState(false);
   const [cardSheetDismissedId, setCardSheetDismissedId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<BoardViewMode>(() =>
+    loadBoardViewMode()
+  );
+
+  const handleSetViewMode = useCallback((mode: BoardViewMode) => {
+    setViewMode(mode);
+    saveBoardViewMode(mode);
+  }, []);
 
   // Điều hướng Bottom Navigation 4 tab cho Mobile (< lg) & 2 tab Chat | Nhật ký trên Desktop (lg+)
   const [mobileNav, setMobileNav] = useState<MobileNavTab>('board');
@@ -307,7 +323,7 @@ export function GameBoard({
     }
 
     const direction = move.steps > 0 ? 1 : -1;
-    const stepDelay = Math.max(24, Math.min(84, Math.floor(560 / totalSteps)));
+    const stepDelay = Math.max(48, Math.min(125, Math.floor(820 / totalSteps)));
     let currentStep = 0;
     let settleTimer: number | null = null;
 
@@ -497,6 +513,12 @@ export function GameBoard({
     }
     return map;
   }, [floatingDeltas]);
+
+  const activeStandingTileId = activePlayer
+    ? animPosition?.playerId === activePlayer.id
+      ? animPosition.tileId
+      : activePlayer.position
+    : null;
 
   const highlightedTileId =
     game.pendingBuy?.tileId ??
@@ -1462,90 +1484,152 @@ export function GameBoard({
   return (
     <div className="min-h-dvh desktop-viewport-shell flex flex-col pt-safe lg:pt-1.5 pb-20 pb-mobile-nav lg:pb-1.5 px-2 sm:px-3 lg:px-3 overflow-x-hidden touch-scroll">
       <div className="w-full max-w-[1600px] mx-auto flex-1 min-h-0 flex flex-col gap-2 sm:gap-2.5 lg:gap-1.5">
-        {/* Top Header Glassmorphism gọn (~46px trên Desktop) */}
-        <header className="shrink-0 bg-slate-900/75 backdrop-blur-md rounded-2xl shadow-2xl border border-white/10 px-3 py-1.5 lg:h-[46px] lg:px-3.5 lg:py-1 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-            <span className="font-mono-pin text-xs sm:text-sm font-extrabold tracking-widest px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-xl bg-indigo-500/20 text-indigo-200 border border-indigo-400/40 shrink-0">
+        {/* Top Header Glassmorphism: 2 hàng gọn gàng trên điện thoại (<640px), 1 hàng 46px trên Desktop */}
+        <header
+          data-testid="game-topbar"
+          className="shrink-0 bg-slate-900/75 backdrop-blur-md rounded-2xl shadow-2xl border border-white/10 px-2 sm:px-3 py-1.5 lg:h-[46px] lg:px-3.5 lg:py-1 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-2 gap-y-1.5"
+        >
+          {/* Hàng 1 trái (Mobile) / Đầu thanh (Desktop): Mã phòng + Tiêu đề */}
+          <div className="order-1 flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
+            <span
+              data-testid="topbar-room-code"
+              className="font-mono-pin text-[11px] sm:text-sm font-extrabold tracking-widest px-2 py-1 sm:px-2.5 sm:py-1 rounded-xl bg-indigo-500/20 text-indigo-200 border border-indigo-400/40 shrink-0"
+            >
               {room.code}
             </span>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <h1 className="text-xs sm:text-sm lg:text-base font-extrabold text-white truncate">
-                  Cờ Tỷ Phú VN
-                </h1>
-                <span className="text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 shrink-0">
-                  Lượt #{game.turnNumber}
-                </span>
-                <span
-                  data-testid="rule-mode-badge"
-                  title={
-                    isIntlRule
-                      ? 'Luật Quốc Tế: Không mua ô đất trống sẽ đưa ra Đấu giá'
-                      : 'Luật Việt Nam: Có thể bấm Bỏ qua nếu không muốn mua ô đất trống'
-                  }
-                  className={`inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${
-                    isIntlRule
-                      ? 'bg-amber-500/20 text-amber-300 border-amber-400/35'
-                      : 'bg-teal-500/20 text-teal-200 border-teal-400/35'
-                  }`}
-                >
-                  {isIntlRule ? 'Luật: Quốc Tế' : 'Luật: Việt Nam'}
-                </span>
-                <span
-                  className={`inline-flex items-center gap-1 text-xs font-semibold shrink-0 ${
-                    isConnected ? 'text-emerald-400' : 'text-amber-400'
-                  }`}
-                >
-                  {isConnected ? (
-                    <Wifi className="w-3.5 h-3.5" />
-                  ) : (
-                    <WifiOff className="w-3.5 h-3.5 animate-pulse" />
-                  )}
-                  <span className="hidden md:inline">
-                    {isConnected ? 'Trực tuyến' : 'Kết nối lại...'}
-                  </span>
-                </span>
-                <span className="hidden xl:inline text-[11px] text-slate-400 truncate">
-                  • Bấm từng ô đất để xem Sổ Đỏ
-                </span>
-              </div>
-              {me && (
-                <div className="lg:hidden relative inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-400 font-mono-pin">
-                  <span>
-                    Ví bạn: {formatMoney(me.money, true)} • {myOwnedCount} sổ đỏ
-                  </span>
-                  {(() => {
-                    const myDelta = floatingByPlayer.get(me.id);
-                    if (!myDelta) return null;
-                    return (
-                      <span
-                        key={myDelta.id}
-                        aria-hidden="true"
-                        className={`animate-money-float pointer-events-none absolute left-20 -top-2 z-30 whitespace-nowrap font-mono-pin text-[11px] font-black px-1.5 py-0.5 rounded-full border shadow ${
-                          myDelta.amount >= 0
-                            ? 'bg-emerald-500 text-slate-950 border-emerald-200'
-                            : 'bg-rose-600 text-white border-rose-300'
-                        }`}
-                      >
-                        {myDelta.amount >= 0
-                          ? `+${myDelta.amount}tr`
-                          : `${myDelta.amount}tr`}
-                      </span>
-                    );
-                  })()}
-                </div>
-              )}
-            </div>
+            <h1 className="hidden sm:block text-sm lg:text-base font-extrabold text-white truncate">
+              Cờ Tỷ Phú VN
+            </h1>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          {/* Hàng 2 (Mobile <640px, tách biệt rõ ràng) / Giữa thanh (sm+ & Desktop): Lượt, Luật, Trạng thái mạng & Ví bạn */}
+          <div
+            data-testid="topbar-meta-row"
+            className="order-3 sm:order-2 w-full sm:w-auto sm:flex-1 min-w-0 flex items-center justify-between sm:justify-start gap-1.5 sm:gap-2 pt-1.5 sm:pt-0 border-t border-white/10 sm:border-t-0"
+          >
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+              <span
+                data-testid="topbar-turn-badge"
+                className="text-[10px] sm:text-[11px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 shrink-0 whitespace-nowrap"
+              >
+                Lượt #{game.turnNumber}
+              </span>
+              <span
+                data-testid="rule-mode-badge"
+                title={
+                  isIntlRule
+                    ? 'Luật Quốc Tế: Không mua ô đất trống sẽ đưa ra Đấu giá'
+                    : 'Luật Việt Nam: Có thể bấm Bỏ qua nếu không muốn mua ô đất trống'
+                }
+                className={`inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full border shrink-0 whitespace-nowrap ${
+                  isIntlRule
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-400/35'
+                    : 'bg-teal-500/20 text-teal-200 border-teal-400/35'
+                }`}
+              >
+                {isIntlRule ? 'Luật: Quốc Tế' : 'Luật: Việt Nam'}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 text-xs font-semibold shrink-0 ${
+                  isConnected ? 'text-emerald-400' : 'text-amber-400'
+                }`}
+              >
+                {isConnected ? (
+                  <Wifi className="w-3.5 h-3.5" />
+                ) : (
+                  <WifiOff className="w-3.5 h-3.5 animate-pulse" />
+                )}
+                <span className="hidden md:inline">
+                  {isConnected ? 'Trực tuyến' : 'Kết nối lại...'}
+                </span>
+              </span>
+              <span className="hidden xl:inline text-[11px] text-slate-400 truncate">
+                • Bấm từng ô đất để xem Sổ Đỏ
+              </span>
+            </div>
+
+            {me && (
+              <div
+                data-testid="topbar-mobile-wallet"
+                className="lg:hidden relative inline-flex items-center gap-1 text-[10.5px] sm:text-[11px] font-bold text-emerald-400 font-mono-pin shrink-0 whitespace-nowrap"
+              >
+                <span>
+                  Ví: {formatMoney(me.money, true)} • {myOwnedCount} sổ
+                </span>
+                {(() => {
+                  const myDelta = floatingByPlayer.get(me.id);
+                  if (!myDelta) return null;
+                  return (
+                    <span
+                      key={myDelta.id}
+                      aria-hidden="true"
+                      className={`animate-money-float pointer-events-none absolute right-2 -top-2 z-30 whitespace-nowrap font-mono-pin text-[11px] font-black px-1.5 py-0.5 rounded-full border shadow ${
+                        myDelta.amount >= 0
+                          ? 'bg-emerald-500 text-slate-950 border-emerald-200'
+                          : 'bg-rose-600 text-white border-rose-300'
+                      }`}
+                    >
+                      {myDelta.amount >= 0
+                        ? `+${myDelta.amount}tr`
+                        : `${myDelta.amount}tr`}
+                    </span>
+                  );
+                })()}
+              </div>
+            )}
+          </div>
+
+          {/* Hàng 1 phải (Mobile) / Cuối thanh (Desktop): Cụm nút 2D/3D, Luật chơi, Âm thanh, Rời phòng */}
+          <div
+            data-testid="topbar-controls"
+            className="order-2 sm:order-3 flex items-center gap-1 sm:gap-1.5 shrink-0"
+          >
+            {/* Nút chuyển đổi nhanh góc nhìn bàn cờ 2D / 3D (chỉ tác động cục bộ, giữ nguyên state & Realtime) */}
+            <div
+              data-testid="view-mode-toggle"
+              role="group"
+              aria-label="Chuyển đổi chế độ xem 2D hoặc 3D"
+              className="inline-flex items-center p-0.5 rounded-xl bg-slate-950/85 border border-white/15 shadow-inner shrink-0"
+            >
+              <button
+                type="button"
+                data-testid="view-mode-2d"
+                aria-pressed={viewMode === '2d'}
+                title="Chế độ bàn cờ 2D truyền thống (mặc định, siêu mượt)"
+                onClick={() => handleSetViewMode('2d')}
+                className={`min-h-[38px] sm:min-h-[40px] lg:min-h-[30px] px-2 sm:px-3 rounded-[10px] text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
+                  viewMode === '2d'
+                    ? 'bg-gradient-to-b from-emerald-400 to-teal-600 text-white shadow'
+                    : 'text-slate-400 hover:text-slate-100'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                <span>2D</span>
+              </button>
+              <button
+                type="button"
+                data-testid="view-mode-3d"
+                aria-pressed={viewMode === '3d'}
+                title="Chế độ bàn cờ 3D góc nhìn thứ ba (Three.js)"
+                onClick={() => handleSetViewMode('3d')}
+                className={`min-h-[38px] sm:min-h-[40px] lg:min-h-[30px] px-2 sm:px-3 rounded-[10px] text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
+                  viewMode === '3d'
+                    ? 'bg-gradient-to-b from-indigo-400 to-violet-600 text-white shadow'
+                    : 'text-slate-400 hover:text-slate-100'
+                }`}
+              >
+                <Box className="w-3.5 h-3.5 shrink-0" />
+                <span>3D</span>
+              </button>
+            </div>
+
             <button
               type="button"
               data-testid="open-rules-btn"
               onClick={onOpenRules}
               aria-label="Luật chơi và Phiên bản"
               title="Luật chơi 40 ô, Bảng giá & Thông tin phiên bản"
-              className="min-w-[44px] min-h-[44px] lg:min-w-[36px] lg:min-h-[34px] px-2.5 rounded-xl border border-indigo-400/35 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-200 inline-flex items-center justify-center gap-1.5 text-xs font-bold transition cursor-pointer"
+              className="min-w-[40px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] lg:min-w-[36px] lg:min-h-[34px] px-2 sm:px-2.5 rounded-xl border border-indigo-400/35 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-200 inline-flex items-center justify-center gap-1.5 text-xs font-bold transition cursor-pointer"
             >
               <BookOpen className="w-4 h-4 shrink-0" />
               <span className="hidden xl:inline">Luật chơi</span>
@@ -1557,7 +1641,7 @@ export function GameBoard({
               onClick={onToggleSound}
               aria-label={soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'}
               title={soundEnabled ? 'Đang bật âm thanh (nhấn để tắt)' : 'Đang tắt âm thanh (nhấn để bật)'}
-              className={`min-w-[44px] min-h-[44px] lg:min-w-[36px] lg:min-h-[34px] px-2.5 rounded-xl border inline-flex items-center justify-center gap-1.5 text-xs font-bold transition cursor-pointer ${
+              className={`min-w-[40px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] lg:min-w-[36px] lg:min-h-[34px] px-2 sm:px-2.5 rounded-xl border inline-flex items-center justify-center gap-1.5 text-xs font-bold transition cursor-pointer ${
                 soundEnabled
                   ? 'bg-indigo-500/20 border-indigo-400/35 text-indigo-200 hover:bg-indigo-500/30'
                   : 'bg-slate-800/80 border-white/10 text-slate-400 hover:bg-slate-800'
@@ -1575,9 +1659,10 @@ export function GameBoard({
 
             <button
               type="button"
+              data-testid="leave-room-btn"
               onClick={onLeaveRoom}
               aria-label="Rời phòng"
-              className="min-w-[44px] min-h-[44px] lg:min-w-[36px] lg:min-h-[34px] inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 rounded-xl text-xs font-semibold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-400/30 transition cursor-pointer shrink-0"
+              className="min-w-[40px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] lg:min-w-[36px] lg:min-h-[34px] inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 rounded-xl text-xs font-semibold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-400/30 transition cursor-pointer shrink-0"
             >
               <LogOut className="w-4 h-4" />
               <span className="hidden sm:inline">Rời phòng</span>
@@ -1592,12 +1677,41 @@ export function GameBoard({
 
         {/* MAIN LAYOUT: Desktop bàn cờ lớn + Cột phải gọn cố định / Mobile 4-Tab Views */}
         <div className="flex-1 min-h-0 flex flex-col lg:flex-row lg:items-stretch lg:justify-center gap-2.5 sm:gap-3">
-          {/* TAB 1 (Mobile) & CỘT TRÁI (Desktop): BÀN CỜ VUÔNG 11x11 CHUẨN MONOPOLY */}
+          {/* TAB 1 (Mobile) & CỘT TRÁI (Desktop): BÀN CỜ 2D CHUẨN MONOPOLY HOẶC 3D GÓC NHÌN THỨ BA */}
           <div
             className={`${
               mobileNav === 'board' ? 'flex' : 'hidden lg:flex'
-            } flex-col lg:flex-1 lg:min-w-0 lg:items-center lg:justify-center gap-2.5`}
+            } flex-col lg:flex-1 lg:min-w-0 lg:min-h-0 lg:items-center lg:justify-center gap-2.5`}
           >
+            {viewMode === '3d' ? (
+              <div className="w-full h-[52dvh] min-h-[340px] sm:h-[580px] lg:h-[calc(100dvh-68px)] lg:max-h-[calc(100dvh-68px)] lg:flex-1 board-modern-shell rounded-2xl p-1 sm:p-1.5 flex overflow-hidden">
+                <Suspense
+                  fallback={
+                    <div
+                      data-testid="board-3d-loading"
+                      className="w-full h-full rounded-xl bg-slate-950/90 flex flex-col items-center justify-center gap-2 text-slate-300"
+                    >
+                      <Box className="w-8 h-8 text-indigo-400 animate-spin" />
+                      <span className="text-xs font-bold">
+                        Đang khởi tạo bàn cờ 3D...
+                      </span>
+                    </div>
+                  }
+                >
+                  <Board3DViewport
+                    room={room}
+                    activePlayer={activePlayer}
+                    isMyTurn={isMyTurn}
+                    highlightedTileId={highlightedTileId}
+                    isRolling={isRollingAnim || game.turnPhase === 'MOVING'}
+                    phaseLabel={getPhaseLabel(game.turnPhase)}
+                    onSelectTile={handleSelectTile}
+                    onFallbackTo2D={() => handleSetViewMode('2d')}
+                    renderActionPanel={renderActionPanel}
+                  />
+                </Suspense>
+              </div>
+            ) : (
             <div className="board-square-viewport board-modern-shell mx-auto rounded-2xl p-1 sm:p-1.5 flex">
               <div
                 data-testid="monopoly-board-grid"
@@ -1632,6 +1746,11 @@ export function GameBoard({
                       houses={ownership?.houses ?? 0}
                       isMortgaged={Boolean(ownership?.isMortgaged)}
                       isHighlighted={highlightedTileId === tile.id}
+                      activeTurnPlayerColor={
+                        activePlayer && activeStandingTileId === tile.id
+                          ? activePlayer.color
+                          : undefined
+                      }
                       playersHere={playersHere}
                       floatingDelta={floatingByTile.get(tile.id)}
                       landingRipple={tileRipple}
@@ -1640,21 +1759,66 @@ export function GameBoard({
                   );
                 })}
 
-                {/* CENTER ARENA (9x9): Mặt xanh ngọc thẫm #0D2420, logo in chìm, tập trung hoàn toàn vào Xúc xắc 3D & Nút hành động */}
+                {/* CENTER ARENA (9x9): Mặt bàn nỉ xanh board game + họa tiết chìm Trống Đồng + Xúc xắc 3D & Nút hành động */}
                 <div
                   style={{ gridRow: '2 / 11', gridColumn: '2 / 11' }}
                   className="board-modern-center relative rounded-lg sm:rounded-2xl p-2 sm:p-4 flex flex-col justify-between gap-2 text-slate-100 overflow-hidden min-h-0"
                 >
-                  {/* Logo chữ mờ in chìm trên mặt bàn xanh ngọc thẫm */}
+                  {/* Khung viền mảnh sang trọng bên trong mặt bàn nỉ */}
                   <div
                     aria-hidden="true"
+                    className="pointer-events-none absolute inset-1.5 sm:inset-2.5 rounded-md sm:rounded-xl border border-amber-200/[0.14] shadow-[inset_0_0_24px_rgba(16,185,129,0.08)] z-0"
+                  />
+
+                  {/* Họa tiết chìm Trống Đồng Ngọc Lũ + chữ CỜ TỶ PHÚ VIỆT NAM (độ mờ thấp 0.08, không rối mắt) */}
+                  <div
+                    aria-hidden="true"
+                    data-testid="board-2d-watermark"
                     className="pointer-events-none select-none absolute inset-0 z-0 flex flex-col items-center justify-center text-center px-4"
                   >
-                    <div className="border-y border-emerald-200/[0.13] py-2 sm:py-3 px-4 sm:px-8 -rotate-[12deg]">
-                      <div className="text-base sm:text-3xl xl:text-4xl font-black tracking-[0.22em] text-emerald-100/[0.11] uppercase leading-none">
+                    <svg
+                      viewBox="0 0 240 240"
+                      className="w-[74%] h-[74%] max-w-[340px] max-h-[340px] text-amber-200 opacity-[0.08]"
+                      fill="none"
+                    >
+                      {/* Các vòng tròn đồng tâm đặc trưng mặt Trống Đồng */}
+                      <circle cx="120" cy="120" r="112" stroke="currentColor" strokeWidth="1.4" />
+                      <circle cx="120" cy="120" r="102" stroke="currentColor" strokeWidth="1.1" strokeDasharray="4 4" />
+                      <circle cx="120" cy="120" r="88" stroke="currentColor" strokeWidth="1.5" />
+                      <circle cx="120" cy="120" r="76" stroke="currentColor" strokeWidth="0.9" strokeDasharray="2 5" />
+                      <circle cx="120" cy="120" r="56" stroke="currentColor" strokeWidth="1.3" />
+                      <circle cx="120" cy="120" r="46" stroke="currentColor" strokeWidth="0.9" />
+                      <circle cx="120" cy="120" r="16" stroke="currentColor" strokeWidth="1.4" />
+                      <circle cx="120" cy="120" r="7" fill="currentColor" />
+                      {/* Mặt trời 12 cánh ở tâm Trống Đồng */}
+                      {Array.from({ length: 12 }).map((_, rayIdx) => {
+                        const angle = rayIdx * 30;
+                        return (
+                          <g key={rayIdx} transform={`rotate(${angle} 120 120)`}>
+                            <polygon points="120,76 116.5,103 123.5,103" fill="currentColor" />
+                            <line
+                              x1="120"
+                              y1="14"
+                              x2="120"
+                              y2="24"
+                              stroke="currentColor"
+                              strokeWidth="1.2"
+                            />
+                            {/* Họa tiết cánh chim Lạc cách điệu trên vành ngoài */}
+                            <path
+                              d="M111 33 Q120 27 129 33 Q120 35 111 33 Z"
+                              fill="currentColor"
+                              opacity="0.85"
+                            />
+                          </g>
+                        );
+                      })}
+                    </svg>
+                    <div className="absolute border-y border-emerald-200/[0.14] py-1.5 sm:py-2.5 px-4 sm:px-8 -rotate-[10deg]">
+                      <div className="text-base sm:text-3xl xl:text-4xl font-black tracking-[0.22em] text-emerald-100/[0.1] uppercase leading-none">
                         CỜ TỶ PHÚ
                       </div>
-                      <div className="mt-1 sm:mt-1.5 text-[9px] sm:text-sm xl:text-base font-extrabold tracking-[0.38em] text-amber-200/[0.13] uppercase leading-none">
+                      <div className="mt-1 sm:mt-1.5 text-[9px] sm:text-sm xl:text-base font-extrabold tracking-[0.38em] text-amber-200/[0.12] uppercase leading-none">
                         VIỆT NAM
                       </div>
                     </div>
@@ -1762,6 +1926,7 @@ export function GameBoard({
                 </div>
               </div>
             </div>
+            )}
 
             {/* Mobile Thumb-Friendly Action Dock (< sm) */}
             <div className="sm:hidden bg-slate-900/80 backdrop-blur-md rounded-2xl border border-white/10 p-3 shadow-2xl space-y-2.5">

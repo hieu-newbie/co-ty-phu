@@ -210,12 +210,12 @@ export const TitleDeedModal = memo(function TitleDeedModal({
             type="button"
             onClick={onClose}
             aria-label="Đóng sổ đỏ"
-            className="absolute top-3 right-3 min-w-[44px] min-h-[44px] rounded-full bg-black/20 hover:bg-black/35 flex items-center justify-center transition cursor-pointer"
+            className="absolute top-3 right-3 z-10 min-w-[44px] min-h-[44px] rounded-full bg-black/20 hover:bg-black/35 flex items-center justify-center transition cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
 
-          <div className="text-[11px] font-bold uppercase tracking-widest opacity-85">
+          <div className="text-[11px] font-bold uppercase tracking-widest opacity-85 pr-12">
             {tile.type === 'property'
               ? `SỔ ĐỎ • NHÓM ${COLOR_GROUP_META[tile.colorGroup].name.toUpperCase()}`
               : tile.type === 'station'
@@ -224,7 +224,7 @@ export const TitleDeedModal = memo(function TitleDeedModal({
                   ? 'SỔ ĐỎ • CÔNG TY TIỆN ÍCH'
                   : `THÔNG TIN Ô #${tile.id}`}
           </div>
-          <h3 className="text-xl font-extrabold mt-0.5 pr-8 leading-tight">
+          <h3 className="text-xl font-extrabold mt-0.5 pr-12 leading-tight">
             {tile.name}
           </h3>
           <div className="text-xs opacity-90 mt-1 flex items-center gap-2 flex-wrap">

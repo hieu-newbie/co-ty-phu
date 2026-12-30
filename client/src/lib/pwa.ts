@@ -52,6 +52,19 @@ export function dismissIosHint(): void {
 export function registerServiceWorker(): void {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
 
+  // Ở môi trường dev (Vite HMR), gỡ bỏ Service Worker cũ nếu có để tránh cache CSS/JS cũ
+  if (!import.meta.env.PROD) {
+    navigator.serviceWorker
+      .getRegistrations()
+      .then((regs) => {
+        for (const reg of regs) {
+          void reg.unregister();
+        }
+      })
+      .catch(() => undefined);
+    return;
+  }
+
   const baseUrl = import.meta.env.BASE_URL || '/';
   const swUrl = `${baseUrl}sw.js`;
 

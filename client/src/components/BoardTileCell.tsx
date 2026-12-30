@@ -88,6 +88,111 @@ function NonCornerVectorIcon({ tile }: { tile: BoardTile }) {
   }
 }
 
+/**
+ * Khối nhà cấp 1–4 và Khách sạn (cấp 5) sắc nét cho chế độ 2D:
+ * - Nhà cấp 1–4: Nhà phố mái ngói xanh ngọc, thân trắng sáng, cửa sổ vàng phát sáng nhẹ, chiều cao tăng nhẹ theo cấp.
+ * - Khách sạn (cấp 5): Tòa tháp cao tầng màu đỏ son–vàng đồng có ngôi sao & chữ H nổi bật.
+ * - Viền chân đế mang đúng màu quân cờ của chủ sở hữu để nhận diện ngay lập tức.
+ */
+function Building2DStrip({
+  tileId,
+  houses,
+  ownerColor,
+  isVerticalBar,
+}: {
+  tileId: number;
+  houses: number;
+  ownerColor?: string;
+  isVerticalBar: boolean;
+}) {
+  if (houses <= 0) return null;
+
+  const accentColor = ownerColor ?? '#10b981';
+
+  if (houses === 5) {
+    return (
+      <div
+        data-testid={`hotel-${tileId}`}
+        title="Khách sạn (Cấp 5)"
+        className="relative flex items-center justify-center rounded-[3px] px-[2px] sm:px-1 py-[0.5px] bg-gradient-to-b from-amber-300 via-rose-600 to-red-800 border border-amber-200/95"
+        style={{
+          boxShadow: `0 0 0 1.5px ${accentColor}, 0 0 8px ${accentColor}cc, 0 1px 6px rgba(15,23,42,0.7)`,
+        }}
+      >
+        <svg
+          viewBox="0 0 22 18"
+          className="w-3 h-2.5 sm:w-4 sm:h-3.5 xl:w-[18px] xl:h-[15px] drop-shadow-sm"
+          aria-hidden="true"
+        >
+          {/* Ngôi sao vàng trên nóc khách sạn */}
+          <path
+            d="M11 0.5 L12.2 3 L15 3.3 L12.9 5 L13.5 7.6 L11 6.2 L8.5 7.6 L9.1 5 L7 3.3 L9.8 3 Z"
+            fill="#fde047"
+          />
+          {/* Thân tháp khách sạn */}
+          <rect x="4" y="6.2" width="14" height="10.2" rx="1.2" fill="#be123c" stroke="#fde68a" strokeWidth="0.9" />
+          {/* Cửa sổ vàng phát sáng */}
+          <rect x="6" y="8" width="2.2" height="2" rx="0.4" fill="#fef08a" />
+          <rect x="9.9" y="8" width="2.2" height="2" rx="0.4" fill="#fef08a" />
+          <rect x="13.8" y="8" width="2.2" height="2" rx="0.4" fill="#fef08a" />
+          <rect x="6" y="11.2" width="2.2" height="2" rx="0.4" fill="#fef08a" />
+          <rect x="13.8" y="11.2" width="2.2" height="2" rx="0.4" fill="#fef08a" />
+          {/* Chữ H giữa sảnh */}
+          <text
+            x="11"
+            y="14.9"
+            textAnchor="middle"
+            fontSize="5.6"
+            fontWeight="900"
+            fill="#ffffff"
+          >
+            H
+          </text>
+          {/* Chân đế theo màu chủ sở hữu */}
+          <rect x="2.5" y="16" width="17" height="1.8" rx="0.8" fill={accentColor} />
+        </svg>
+      </div>
+    );
+  }
+
+  // Nhà cấp 1..4: chiều cao & độ đầy tăng dần theo cấp độ
+  const tierScale = 0.88 + houses * 0.05;
+  return (
+    <div
+      className={`flex ${isVerticalBar ? 'flex-col' : 'flex-row'} items-center justify-center gap-[1px] sm:gap-[1.5px]`}
+      title={`Nhà cấp ${houses} (${houses} căn)`}
+    >
+      {Array.from({ length: houses }).map((_, idx) => (
+        <span
+          key={idx}
+          data-testid={`house-${tileId}-${idx + 1}`}
+          className="inline-flex items-center justify-center rounded-[2px] bg-slate-950/65 p-[0.5px]"
+          style={{
+            boxShadow: `0 0 0 1px ${accentColor}, 0 0 5px ${accentColor}aa`,
+            transform: `scale(${tierScale.toFixed(2)})`,
+          }}
+        >
+          <svg
+            viewBox="0 0 14 14"
+            className="w-[7px] h-[7px] sm:w-[10px] sm:h-[10px] xl:w-[11.5px] xl:h-[11.5px]"
+            aria-hidden="true"
+          >
+            {/* Mái ngói xanh ngọc nổi bật */}
+            <polygon points="7,1 13,6 1,6" fill="#10b981" stroke="#ecfdf5" strokeWidth="0.7" />
+            {/* Thân nhà sáng sắc nét */}
+            <rect x="2.4" y="6" width="9.2" height="6.2" rx="0.8" fill="#f8fafc" />
+            {/* Cửa sổ vàng phát sáng nhẹ */}
+            <rect x="4" y="7.5" width="2.2" height="2.2" rx="0.4" fill="#facc15" />
+            <rect x="7.8" y="7.5" width="2.2" height="2.2" rx="0.4" fill="#facc15" />
+            {/* Chân đế màu chủ sở hữu */}
+            <rect x="1.5" y="12" width="11" height="1.6" rx="0.6" fill={accentColor} />
+          </svg>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /** 4 ô góc chuẩn Monopoly cỡ lớn (1.45fr) sắc nét trên nền thẻ sáng */
 function CornerVectorArtwork({ tile }: { tile: BoardTile }) {
   if (tile.type === 'go') {
@@ -172,6 +277,7 @@ export interface BoardTileCellProps {
   houses: number;
   isMortgaged: boolean;
   isHighlighted: boolean;
+  activeTurnPlayerColor?: string;
   playersHere: readonly TileTokenItem[];
   floatingDelta?: TileFloatingDelta;
   landingRipple?: TileLandingRipple;
@@ -215,6 +321,7 @@ function areTilePropsEqual(
     prev.houses === next.houses &&
     prev.isMortgaged === next.isMortgaged &&
     prev.isHighlighted === next.isHighlighted &&
+    prev.activeTurnPlayerColor === next.activeTurnPlayerColor &&
     prev.floatingDelta?.id === next.floatingDelta?.id &&
     prev.landingRipple?.id === next.landingRipple?.id &&
     prev.onSelectTile === next.onSelectTile &&
@@ -232,6 +339,7 @@ export const BoardTileCell = memo(function BoardTileCell({
   houses,
   isMortgaged,
   isHighlighted,
+  activeTurnPlayerColor,
   playersHere,
   floatingDelta,
   landingRipple,
@@ -255,21 +363,21 @@ export const BoardTileCell = memo(function BoardTileCell({
 
   const barPositionClass =
     side === 'bottom'
-      ? 'top-0 inset-x-0 h-[7px] sm:h-[11px] xl:h-[13px] flex-row border-b border-slate-900/20'
+      ? 'top-0 inset-x-0 h-[10px] sm:h-[14px] xl:h-[16px] flex-row border-b border-slate-900/20'
       : side === 'top'
-        ? 'bottom-0 inset-x-0 h-[7px] sm:h-[11px] xl:h-[13px] flex-row border-t border-slate-900/20'
+        ? 'bottom-0 inset-x-0 h-[10px] sm:h-[14px] xl:h-[16px] flex-row border-t border-slate-900/20'
         : side === 'left'
-          ? 'right-0 inset-y-0 w-[7px] sm:w-[11px] xl:w-[13px] flex-col border-l border-slate-900/20'
-          : 'left-0 inset-y-0 w-[7px] sm:w-[11px] xl:w-[13px] flex-col border-r border-slate-900/20';
+          ? 'right-0 inset-y-0 w-[10px] sm:w-[14px] xl:w-[16px] flex-col border-l border-slate-900/20'
+          : 'left-0 inset-y-0 w-[10px] sm:w-[14px] xl:w-[16px] flex-col border-r border-slate-900/20';
 
   const contentPaddingClass = colorGradient
     ? side === 'bottom'
-      ? 'pt-[8px] sm:pt-[12px] xl:pt-[14px]'
+      ? 'pt-[11px] sm:pt-[15px] xl:pt-[17px]'
       : side === 'top'
-        ? 'pb-[8px] sm:pb-[12px] xl:pb-[14px]'
+        ? 'pb-[11px] sm:pb-[15px] xl:pb-[17px]'
         : side === 'left'
-          ? 'pr-[8px] sm:pr-[12px] xl:pr-[14px]'
-          : 'pl-[8px] sm:pl-[12px] xl:pl-[14px]'
+          ? 'pr-[11px] sm:pr-[15px] xl:pr-[17px]'
+          : 'pl-[11px] sm:pl-[15px] xl:pl-[17px]'
     : '';
 
   // Dải viền chủ sở hữu dọc mép ngoài ô (dễ nhận biết ngay khu đất của ai)
@@ -282,31 +390,64 @@ export const BoardTileCell = memo(function BoardTileCell({
           ? 'right-0 inset-y-0 w-[3px] sm:w-[4px]'
           : 'bottom-0 inset-x-0 h-[3px] sm:h-[4px]';
 
-  // Đổ viền chủ sở hữu rõ nét trên nền thẻ sáng
+  // Chấm màu chủ sở hữu đặt gọn ở góc mép ngoài, tách xa chữ tên ô và giá tiền
+  const ownerDotPosClass =
+    side === 'top'
+      ? 'top-[3px] right-[2px] sm:top-[4px] sm:right-[3px]'
+      : side === 'left'
+        ? 'bottom-[2px] left-[3px] sm:bottom-[3px] sm:left-[4px]'
+        : side === 'right'
+          ? 'bottom-[2px] right-[3px] sm:bottom-[3px] sm:right-[4px]'
+          : 'bottom-[3px] right-[2px] sm:bottom-[4px] sm:right-[3px]';
+
+  // Đổ viền chủ sở hữu + viền phát sáng dịu (soft glow) khi người đang tới lượt đứng tại ô này
+  const shadowLayers: string[] = [];
+  if (ownerColor) {
+    shadowLayers.push(
+      isMortgaged
+        ? `inset 0 0 0 1px ${ownerColor}99`
+        : `inset 0 0 0 1px ${ownerColor}aa, 0 2px 10px ${ownerColor}45`
+    );
+  }
+  if (activeTurnPlayerColor) {
+    shadowLayers.push(
+      `0 0 0 2px ${activeTurnPlayerColor}`,
+      `0 0 15px 2px ${activeTurnPlayerColor}88`
+    );
+  }
+
   const tileStyle: CSSProperties = {
     gridRow: row,
     gridColumn: col,
-    ...(ownerColor
+    ...(activeTurnPlayerColor
       ? {
-          borderColor: ownerColor,
-          borderBottomColor: ownerColor,
-          boxShadow: isMortgaged
-            ? `inset 0 0 0 1px ${ownerColor}99`
-            : `inset 0 0 0 1px ${ownerColor}aa, 0 2px 10px ${ownerColor}45`,
+          borderColor: activeTurnPlayerColor,
+          borderBottomColor: activeTurnPlayerColor,
         }
-      : {}),
+      : ownerColor
+        ? {
+            borderColor: ownerColor,
+            borderBottomColor: ownerColor,
+          }
+        : {}),
+    ...(shadowLayers.length > 0 ? { boxShadow: shadowLayers.join(', ') } : {}),
   };
 
   const hasHighZ =
-    isHighlighted || Boolean(floatingDelta) || Boolean(landingRipple);
+    isHighlighted ||
+    Boolean(activeTurnPlayerColor) ||
+    Boolean(floatingDelta) ||
+    Boolean(landingRipple);
+  const isTopRow = row === 1;
 
   return (
     <button
       type="button"
       data-testid={`board-tile-${tile.id}`}
+      data-active-standing={activeTurnPlayerColor ? 'true' : undefined}
       onClick={() => onSelectTile(tile.id)}
       style={tileStyle}
-      className={`relative flex flex-col justify-between items-center overflow-visible rounded-[4px] sm:rounded-[6px] border border-b-2 text-center transition-transform duration-150 hover:z-30 hover:scale-[1.06] hover:border-emerald-500 hover:shadow-xl cursor-pointer ${
+      className={`relative flex flex-col justify-between items-center overflow-visible rounded-[5px] sm:rounded-[7px] border border-b-2 text-center transition-transform duration-150 hover:z-30 hover:scale-[1.06] hover:border-emerald-500 hover:shadow-xl active:scale-[0.98] cursor-pointer ${
         isCorner
           ? 'tile-corner-bright'
           : isMortgaged
@@ -321,6 +462,16 @@ export const BoardTileCell = memo(function BoardTileCell({
     >
       {/* Lớp bên trong bo góc: ánh màu chủ sở hữu, dải nhóm màu, nhà/khách sạn, băng rôn thế chấp */}
       <div className="absolute inset-0 overflow-hidden rounded-[inherit] pointer-events-none">
+        {activeTurnPlayerColor && !isMortgaged && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0"
+            style={{
+              background: `radial-gradient(circle at 50% 50%, ${activeTurnPlayerColor}1c 0%, ${activeTurnPlayerColor}08 75%, transparent 100%)`,
+            }}
+          />
+        )}
+
         {ownerColor && !isMortgaged && (
           <>
             <div
@@ -336,37 +487,30 @@ export const BoardTileCell = memo(function BoardTileCell({
                 backgroundColor: ownerColor,
               }}
             />
+            <span
+              data-testid={`owner-dot-${tile.id}`}
+              aria-hidden="true"
+              className={`absolute ${ownerDotPosClass} w-[5px] h-[5px] sm:w-[7px] sm:h-[7px] rounded-full border border-white/95 shadow-sm z-10`}
+              style={{
+                backgroundColor: ownerColor,
+              }}
+            />
           </>
         )}
 
-        {/* Dải màu nhóm đất rực rỡ + Nhà xanh / Khách sạn đỏ */}
+        {/* Dải màu nhóm đất rực rỡ + Nhà cấp 1–4 & Khách sạn sắc nét ở rìa trong */}
         {colorGradient && (
           <div
-            className={`absolute ${barPositionClass} flex items-center justify-center gap-[1.5px] sm:gap-[2px] px-[1px]`}
+            data-testid={`building-strip-${tile.id}`}
+            className={`absolute ${barPositionClass} flex items-center justify-center px-[1px]`}
             style={{ background: colorGradient }}
           >
-            {houses === 5 ? (
-              <span
-                data-testid={`hotel-${tile.id}`}
-                className="w-2 h-2 sm:w-3 sm:h-3 xl:w-3.5 xl:h-3.5 rounded-[2px] bg-rose-600 border border-white shadow-sm flex items-center justify-center text-[5px] sm:text-[7.5px] font-black text-white leading-none"
-                title="Khách sạn"
-              >
-                H
-              </span>
-            ) : houses > 0 ? (
-              Array.from({ length: houses }).map((_, idx) => (
-                <span
-                  key={idx}
-                  data-testid={`house-${tile.id}-${idx + 1}`}
-                  className={`${
-                    isVerticalBar
-                      ? 'w-1 h-1 sm:w-2 sm:h-1.5 xl:w-2.5 xl:h-2'
-                      : 'w-1 h-1 sm:w-1.5 sm:h-2 xl:w-2 xl:h-2.5'
-                  } rounded-[1.5px] bg-emerald-400 border border-white shadow-sm`}
-                  title={`${houses} nhà`}
-                />
-              ))
-            ) : null}
+            <Building2DStrip
+              tileId={tile.id}
+              houses={houses}
+              ownerColor={ownerColor}
+              isVerticalBar={isVerticalBar}
+            />
           </div>
         )}
 
@@ -484,7 +628,9 @@ export const BoardTileCell = memo(function BoardTileCell({
           key={floatingDelta.id}
           data-testid={`floating-money-tile-${tile.id}`}
           aria-hidden="true"
-          className={`animate-money-float pointer-events-none absolute left-1/2 top-0 z-40 whitespace-nowrap font-mono-pin text-[10px] sm:text-xs font-black px-1.5 py-0.5 rounded-full border shadow-lg ${
+          className={`${
+            isTopRow ? 'animate-money-float-down bottom-0' : 'animate-money-float top-0'
+          } pointer-events-none absolute left-1/2 z-40 whitespace-nowrap font-mono-pin text-[10px] sm:text-xs font-black px-1.5 py-0.5 rounded-full border shadow-lg ${
             floatingDelta.amount >= 0
               ? 'bg-emerald-500 text-slate-950 border-emerald-200 shadow-emerald-500/40'
               : 'bg-rose-600 text-white border-rose-300 shadow-rose-500/40'

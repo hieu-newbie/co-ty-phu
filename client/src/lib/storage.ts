@@ -2,6 +2,7 @@ import type { GameRoom, PlayerTokenId } from '@shared/types';
 import { randomUUID } from '../engine/random';
 
 export type SessionRole = 'host' | 'guest';
+export type BoardViewMode = '2d' | '3d';
 
 export interface StoredSession {
   roomCode: string;
@@ -22,6 +23,7 @@ const KEYS = {
   TOKEN_ID: 'ctp_token_id',
   TAB_SESSION: 'ctp_tab_session',
   HOST_SNAPSHOT: 'ctp_host_room_snapshot',
+  BOARD_VIEW_MODE: 'ctp_board_view_mode',
 } as const;
 
 const CHANNEL_NAME = 'co-ty-phu-session-sync';
@@ -43,6 +45,23 @@ export function loadProfile(): StoredProfile {
     return { playerName, tokenId };
   } catch {
     return { playerName: '', tokenId: 'xe-may' };
+  }
+}
+
+export function loadBoardViewMode(): BoardViewMode {
+  try {
+    const saved = localStorage.getItem(KEYS.BOARD_VIEW_MODE);
+    return saved === '3d' ? '3d' : '2d';
+  } catch {
+    return '2d';
+  }
+}
+
+export function saveBoardViewMode(mode: BoardViewMode): void {
+  try {
+    localStorage.setItem(KEYS.BOARD_VIEW_MODE, mode);
+  } catch {
+    // Ignore storage errors
   }
 }
 

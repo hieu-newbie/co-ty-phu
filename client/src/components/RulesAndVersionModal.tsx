@@ -199,7 +199,7 @@ export const RulesAndVersionModal = memo(function RulesAndVersionModal({
               data-testid="rules-tab-rules"
               aria-selected={activeTab === 'rules'}
               onClick={() => setActiveTab('rules')}
-              className={`min-h-[40px] px-2 py-1.5 rounded-lg text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+              className={`min-h-[44px] sm:min-h-[40px] px-2 py-1.5 rounded-lg text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
                 activeTab === 'rules'
                   ? 'bg-indigo-500 text-white shadow-md'
                   : 'text-slate-400 hover:text-slate-200'
@@ -215,7 +215,7 @@ export const RulesAndVersionModal = memo(function RulesAndVersionModal({
               data-testid="rules-tab-prices"
               aria-selected={activeTab === 'prices'}
               onClick={() => setActiveTab('prices')}
-              className={`min-h-[40px] px-2 py-1.5 rounded-lg text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+              className={`min-h-[44px] sm:min-h-[40px] px-2 py-1.5 rounded-lg text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
                 activeTab === 'prices'
                   ? 'bg-indigo-500 text-white shadow-md'
                   : 'text-slate-400 hover:text-slate-200'
@@ -232,7 +232,7 @@ export const RulesAndVersionModal = memo(function RulesAndVersionModal({
               data-testid="rules-tab-version"
               aria-selected={activeTab === 'version'}
               onClick={() => setActiveTab('version')}
-              className={`min-h-[40px] px-2 py-1.5 rounded-lg text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+              className={`min-h-[44px] sm:min-h-[40px] px-2 py-1.5 rounded-lg text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
                 activeTab === 'version'
                   ? 'bg-indigo-500 text-white shadow-md'
                   : 'text-slate-400 hover:text-slate-200'

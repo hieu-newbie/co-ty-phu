@@ -2,7 +2,7 @@
 // QUAN TRỌNG: Chỉ cache tài nguyên tĩnh (HTML/CSS/JS/Icon/Font).
 // Tuyệt đối KHÔNG cache /socket.io/*, /api/*, /realtime/* hay kết nối Supabase.
 
-const CACHE_NAME = 'co-ty-phu-static-v3';
+const CACHE_NAME = 'co-ty-phu-static-v4';
 
 function getBasePath() {
   try {
@@ -62,6 +62,15 @@ function isRealtimeOrApiRequest(url) {
 
 function isStaticAsset(url, base) {
   if (url.origin === self.location.origin) {
+    // Không bao giờ cache các module dev của Vite (/src/, /@vite/, /node_modules/)
+    if (
+      url.pathname.includes('/src/') ||
+      url.pathname.includes('/@vite/') ||
+      url.pathname.includes('/@react-refresh') ||
+      url.pathname.includes('/node_modules/')
+    ) {
+      return false;
+    }
     return (
       url.pathname.startsWith(`${base}assets/`) ||
       url.pathname.startsWith(`${base}icons/`) ||

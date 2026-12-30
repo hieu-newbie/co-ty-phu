@@ -109,41 +109,53 @@
   border: 1px solid rgba(15, 23, 42, 0.85);
 }
 
-/* Mặt trung tâm bàn cờ xanh ngọc thẫm sang trọng #0D2420 */
+/* Mặt trung tâm bàn cờ phong cách mặt bàn nỉ board game (felt texture dịu mắt + viền mảnh) */
 .board-modern-center {
-  background-color: #0d2420;
+  background-color: #0b241f;
   background-image:
-    radial-gradient(circle at 50% 42%, rgba(20, 83, 70, 0.58) 0%, rgba(13, 36, 32, 0.94) 60%, rgba(7, 22, 19, 1) 100%),
+    radial-gradient(ellipse at 50% 44%, rgba(28, 108, 88, 0.52) 0%, rgba(13, 46, 39, 0.92) 58%, rgba(6, 23, 19, 1) 100%),
     repeating-linear-gradient(
       45deg,
-      rgba(255, 255, 255, 0.015) 0px,
-      rgba(255, 255, 255, 0.015) 1px,
+      rgba(255, 255, 255, 0.018) 0px,
+      rgba(255, 255, 255, 0.018) 1px,
       transparent 1px,
-      transparent 12px
+      transparent 6px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(0, 0, 0, 0.05) 0px,
+      rgba(0, 0, 0, 0.05) 1px,
+      transparent 1px,
+      transparent 6px
     );
-  border: 1.5px solid rgba(52, 211, 153, 0.24);
+  border: 1.5px solid rgba(52, 211, 153, 0.28);
   box-shadow:
-    inset 0 0 46px rgba(2, 12, 10, 0.7),
-    inset 0 1px 0 rgba(167, 243, 208, 0.14);
+    inset 0 0 56px rgba(2, 12, 10, 0.78),
+    inset 0 0 0 1px rgba(251, 191, 36, 0.14),
+    inset 0 1px 0 rgba(167, 243, 208, 0.18);
 }
 
-/* 40 Ô bàn cờ thẻ sáng mịn nổi khối (tương phản cao trên nền web tối) */
+/* 40 Ô bàn cờ thẻ sáng mịn nổi khối (đổ bóng mềm, viền nổi nhẹ, tương phản cao) */
 .tile-bright-card {
-  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 58%, #f1f5f9 100%);
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 60%, #edf2f7 100%);
   border-color: #cbd5e1;
   border-bottom-color: #94a3b8;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    0 1px 2px rgba(15, 23, 42, 0.18);
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -1px 0 rgba(148, 163, 184, 0.35),
+    0 2px 4px rgba(2, 6, 23, 0.28),
+    0 1px 1px rgba(15, 23, 42, 0.2);
 }
 
 .tile-corner-bright {
-  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 60%, #e2e8f0 100%);
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 58%, #e2e8f0 100%);
   border-color: #cbd5e1;
   border-bottom-color: #94a3b8;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 1),
-    0 2px 4px rgba(15, 23, 42, 0.22);
+    inset 0 -1.5px 0 rgba(148, 163, 184, 0.4),
+    0 3px 6px rgba(2, 6, 23, 0.32),
+    0 1px 2px rgba(15, 23, 42, 0.22);
 }
 
 /* Quân cờ pin tròn nổi khối có bóng đổ sắc nét */
@@ -161,34 +173,24 @@
     inset 0 -1.5px 2px rgba(15, 23, 42, 0.35);
 }
 
-@keyframes token-turn-glow {
-  0%, 100% {
-    box-shadow:
-      0 0 0 1.5px #ffffff,
-      0 0 10px 2px var(--token-glow, rgba(99, 102, 241, 0.9)),
-      inset 0 1px 1.5px rgba(255, 255, 255, 0.65);
-  }
-  50% {
-    box-shadow:
-      0 0 0 2px #fde047,
-      0 0 16px 4px var(--token-glow, rgba(129, 140, 248, 1)),
-      inset 0 1px 1.5px rgba(255, 255, 255, 0.85);
-  }
-}
-
+/* Vòng sáng dịu ổn định cho quân cờ người đang tới lượt (không chớp nháy gắt) */
 .token-active-glow {
-  animation: token-turn-glow 1.35s ease-in-out infinite;
+  box-shadow:
+    0 0 0 2px #fde68a,
+    0 0 10px 2px var(--token-glow, rgba(99, 102, 241, 0.75)),
+    0 3px 6px rgba(15, 23, 42, 0.45),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.8);
 }
 
 @keyframes token-hop {
-  0% { transform: translate3d(0, 0, 0) scale(0.9); }
-  45% { transform: translate3d(0, -6px, 0) scale(1.24); }
+  0% { transform: translate3d(0, 0, 0) scale(0.92); }
+  45% { transform: translate3d(0, -7px, 0) scale(1.22); }
   100% { transform: translate3d(0, 0, 0) scale(1); }
 }
 
 .animate-token-hop {
   will-change: transform;
-  animation: token-hop 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: token-hop 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 /* Vòng sóng ánh sáng khi quân cờ đáp xuống ô đích */
@@ -212,11 +214,11 @@
 @keyframes money-float-up {
   0% {
     opacity: 0;
-    transform: translate3d(-50%, 6px, 0) scale(0.8);
+    transform: translate3d(-50%, 6px, 0) scale(0.82);
   }
   18% {
     opacity: 1;
-    transform: translate3d(-50%, -6px, 0) scale(1.1);
+    transform: translate3d(-50%, -6px, 0) scale(1.08);
   }
   75% {
     opacity: 1;
@@ -224,13 +226,38 @@
   }
   100% {
     opacity: 0;
-    transform: translate3d(-50%, -36px, 0) scale(0.95);
+    transform: translate3d(-50%, -34px, 0) scale(0.95);
+  }
+}
+
+/* Hàng ô trên cùng (#20..#30): bay nổi xuống nhẹ để không bị cắt khỏi mép trên màn hình */
+@keyframes money-float-down {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -4px, 0) scale(0.82);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(-50%, 6px, 0) scale(1.08);
+  }
+  75% {
+    opacity: 1;
+    transform: translate3d(-50%, 20px, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, 30px, 0) scale(0.95);
   }
 }
 
 .animate-money-float {
   will-change: transform, opacity;
   animation: money-float-up 1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-money-float-down {
+  will-change: transform, opacity;
+  animation: money-float-down 1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 /* Lật thẻ bài 3D mượt mà */
@@ -286,6 +313,24 @@
   width: 36px;
   height: 36px;
   --die-half: 18px;
+}
+
+.die-size-mini {
+  width: 28px;
+  height: 28px;
+  --die-half: 14px;
+}
+
+/* Thu gọn khoảng đệm nút hành động trong khung HUD 3D góc dưới phải trên Desktop */
+.hud-3d-compact [data-testid='roll-dice-btn'],
+.hud-3d-compact [data-testid='end-turn-btn'] {
+  min-height: 40px;
+  padding-top: 0.45rem;
+  padding-bottom: 0.45rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
+  font-size: 0.875rem;
+  border-radius: 0.75rem;
 }
 
 .dice-cube {
