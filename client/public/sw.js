@@ -2,7 +2,7 @@
 // QUAN TRỌNG: Chỉ cache tài nguyên tĩnh (HTML/CSS/JS/Icon/Font).
 // Tuyệt đối KHÔNG cache /socket.io/*, /api/*, /realtime/* hay kết nối Supabase.
 
-const CACHE_NAME = 'co-ty-phu-static-v4';
+const CACHE_NAME = 'co-ty-phu-static-v5';
 
 function getBasePath() {
   try {
@@ -74,8 +74,10 @@ function isStaticAsset(url, base) {
     return (
       url.pathname.startsWith(`${base}assets/`) ||
       url.pathname.startsWith(`${base}icons/`) ||
+      url.pathname.startsWith(`${base}textures/`) ||
+      url.pathname.startsWith(`${base}models/`) ||
       url.pathname === `${base}manifest.webmanifest` ||
-      /\.(js|css|png|svg|ico|webp|woff2?)$/i.test(url.pathname)
+      /\.(js|css|png|jpg|jpeg|hdr|glb|svg|ico|webp|woff2?)$/i.test(url.pathname)
     );
   }
   return (

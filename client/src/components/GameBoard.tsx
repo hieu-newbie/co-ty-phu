@@ -1484,12 +1484,12 @@ export function GameBoard({
   return (
     <div className="min-h-dvh desktop-viewport-shell flex flex-col pt-safe lg:pt-1.5 pb-20 pb-mobile-nav lg:pb-1.5 px-2 sm:px-3 lg:px-3 overflow-x-hidden touch-scroll">
       <div className="w-full max-w-[1600px] mx-auto flex-1 min-h-0 flex flex-col gap-2 sm:gap-2.5 lg:gap-1.5">
-        {/* Top Header Glassmorphism: 2 hàng gọn gàng trên điện thoại (<640px), 1 hàng 46px trên Desktop */}
+        {/* Top Header Glassmorphism: 2 hàng thoáng gọn trên Mobile & Tablet (<1024px) chống đè chữ Trực tuyến / Ví bạn, 1 hàng 46px trên Desktop */}
         <header
           data-testid="game-topbar"
-          className="shrink-0 bg-slate-900/75 backdrop-blur-md rounded-2xl shadow-2xl border border-white/10 px-2 sm:px-3 py-1.5 lg:h-[46px] lg:px-3.5 lg:py-1 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-2 gap-y-1.5"
+          className="shrink-0 bg-slate-900/75 backdrop-blur-md rounded-2xl shadow-2xl border border-white/10 px-2 sm:px-3 py-1.5 lg:h-[46px] lg:px-3.5 lg:py-1 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-2.5 gap-y-1.5"
         >
-          {/* Hàng 1 trái (Mobile) / Đầu thanh (Desktop): Mã phòng + Tiêu đề */}
+          {/* Hàng 1 trái (<1024px) / Đầu thanh (Desktop): Mã phòng + Tiêu đề */}
           <div className="order-1 flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
             <span
               data-testid="topbar-room-code"
@@ -1502,12 +1502,12 @@ export function GameBoard({
             </h1>
           </div>
 
-          {/* Hàng 2 (Mobile <640px, tách biệt rõ ràng) / Giữa thanh (sm+ & Desktop): Lượt, Luật, Trạng thái mạng & Ví bạn */}
+          {/* Hàng 2 (Mobile & Tablet <1024px, chiếm trọn bề ngang để Trực tuyến và Ví bạn không bao giờ đè nhau) / Giữa thanh (Desktop >=1024px) */}
           <div
             data-testid="topbar-meta-row"
-            className="order-3 sm:order-2 w-full sm:w-auto sm:flex-1 min-w-0 flex items-center justify-between sm:justify-start gap-1.5 sm:gap-2 pt-1.5 sm:pt-0 border-t border-white/10 sm:border-t-0"
+            className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 min-w-0 flex flex-wrap items-center justify-between lg:justify-start gap-x-3 gap-y-1 pt-1.5 lg:pt-0 border-t border-white/10 lg:border-t-0"
           >
-            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
               <span
                 data-testid="topbar-turn-badge"
                 className="text-[10px] sm:text-[11px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 shrink-0 whitespace-nowrap"
@@ -1530,20 +1530,21 @@ export function GameBoard({
                 {isIntlRule ? 'Luật: Quốc Tế' : 'Luật: Việt Nam'}
               </span>
               <span
-                className={`inline-flex items-center gap-1 text-xs font-semibold shrink-0 ${
+                data-testid="topbar-connection-status"
+                className={`inline-flex items-center gap-1 text-xs font-semibold shrink-0 whitespace-nowrap ${
                   isConnected ? 'text-emerald-400' : 'text-amber-400'
                 }`}
               >
                 {isConnected ? (
-                  <Wifi className="w-3.5 h-3.5" />
+                  <Wifi className="w-3.5 h-3.5 shrink-0" />
                 ) : (
-                  <WifiOff className="w-3.5 h-3.5 animate-pulse" />
+                  <WifiOff className="w-3.5 h-3.5 shrink-0 animate-pulse" />
                 )}
-                <span className="hidden md:inline">
+                <span className="hidden sm:inline">
                   {isConnected ? 'Trực tuyến' : 'Kết nối lại...'}
                 </span>
               </span>
-              <span className="hidden xl:inline text-[11px] text-slate-400 truncate">
+              <span className="hidden 2xl:inline text-[11px] text-slate-400 truncate">
                 • Bấm từng ô đất để xem Sổ Đỏ
               </span>
             </div>
@@ -1551,7 +1552,7 @@ export function GameBoard({
             {me && (
               <div
                 data-testid="topbar-mobile-wallet"
-                className="lg:hidden relative inline-flex items-center gap-1 text-[10.5px] sm:text-[11px] font-bold text-emerald-400 font-mono-pin shrink-0 whitespace-nowrap"
+                className="relative inline-flex items-center gap-1 text-[10.5px] sm:text-xs font-bold text-emerald-300 font-mono-pin px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 shrink-0 whitespace-nowrap"
               >
                 <span>
                   Ví: {formatMoney(me.money, true)} • {myOwnedCount} sổ
@@ -1579,10 +1580,10 @@ export function GameBoard({
             )}
           </div>
 
-          {/* Hàng 1 phải (Mobile) / Cuối thanh (Desktop): Cụm nút 2D/3D, Luật chơi, Âm thanh, Rời phòng */}
+          {/* Hàng 1 phải (<1024px) / Cuối thanh (Desktop): Cụm nút 2D/3D, Luật chơi, Âm thanh, Rời phòng */}
           <div
             data-testid="topbar-controls"
-            className="order-2 sm:order-3 flex items-center gap-1 sm:gap-1.5 shrink-0"
+            className="order-2 lg:order-3 flex items-center gap-1 sm:gap-1.5 shrink-0"
           >
             {/* Nút chuyển đổi nhanh góc nhìn bàn cờ 2D / 3D (chỉ tác động cục bộ, giữ nguyên state & Realtime) */}
             <div
@@ -1684,7 +1685,7 @@ export function GameBoard({
             } flex-col lg:flex-1 lg:min-w-0 lg:min-h-0 lg:items-center lg:justify-center gap-2.5`}
           >
             {viewMode === '3d' ? (
-              <div className="w-full h-[52dvh] min-h-[340px] sm:h-[580px] lg:h-[calc(100dvh-68px)] lg:max-h-[calc(100dvh-68px)] lg:flex-1 board-modern-shell rounded-2xl p-1 sm:p-1.5 flex overflow-hidden">
+              <div className="w-full h-[52dvh] min-h-[340px] sm:h-[calc(100dvh-188px)] sm:max-h-[580px] lg:h-[calc(100dvh-68px)] lg:max-h-[calc(100dvh-68px)] lg:flex-1 board-modern-shell rounded-2xl p-1 sm:p-1.5 flex overflow-hidden">
                 <Suspense
                   fallback={
                     <div

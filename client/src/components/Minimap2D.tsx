@@ -62,7 +62,7 @@ export const Minimap2D = memo(function Minimap2D({
         onClick={onToggleCollapse}
         aria-label="Mở rộng bản đồ thu nhỏ"
         title="Mở rộng Minimap 40 ô"
-        className="pointer-events-auto min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-950/85 hover:bg-slate-900 backdrop-blur-md border border-white/20 text-slate-100 shadow-xl inline-flex items-center gap-1.5 text-[11px] font-extrabold transition cursor-pointer"
+        className="pointer-events-auto min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-950/80 hover:bg-slate-900 backdrop-blur-[10px] border border-emerald-300/35 text-slate-100 shadow-[0_0_18px_rgba(16,185,129,0.22),0_12px_28px_rgba(2,6,23,0.6)] inline-flex items-center gap-1.5 text-[11px] font-extrabold transition cursor-pointer"
       >
         <MapIcon className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
         <span>Bản đồ</span>
@@ -78,7 +78,7 @@ export const Minimap2D = memo(function Minimap2D({
   return (
     <div
       data-testid="minimap-2d"
-      className="relative pointer-events-auto bg-slate-950/85 backdrop-blur-md border border-white/20 rounded-2xl p-1 sm:p-1.5 shadow-2xl w-[92px] h-[92px] sm:w-[148px] sm:h-[148px] flex flex-col select-none"
+      className="relative pointer-events-auto bg-slate-950/80 backdrop-blur-[10px] border border-emerald-300/35 rounded-2xl p-1 sm:p-1.5 shadow-[0_0_24px_rgba(16,185,129,0.24),0_16px_36px_rgba(2,6,23,0.72),inset_0_1px_0_rgba(255,255,255,0.14)] w-[92px] h-[92px] sm:w-[148px] sm:h-[148px] flex flex-col select-none"
       aria-label="Bản đồ thu nhỏ 40 ô"
     >
       {onToggleCollapse && (

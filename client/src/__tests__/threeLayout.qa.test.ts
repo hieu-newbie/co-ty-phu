@@ -2,6 +2,13 @@ import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BOARD_TILES } from '@shared/boardData';
 import {
+  GLB_MODEL_SPECS,
+  TOKEN_TO_MODEL_KEY,
+  isGlbModelAvailable,
+  loadClonedGlbModel,
+  normalizeGlbModel,
+} from '../lib/model3DAssets';
+import {
   BOARD_3D_LAYOUTS,
   PLOT_CENTER_Z,
   PLOT_DEPTH,
@@ -148,6 +155,58 @@ describe('QA 3D — Tọa độ 40 ô, Chống xuyên (Clipping) Nhà cấp 1–
         expect(worldBox.intersectsBox(cBox)).toBe(false);
       }
       disposeObject3D(tileGroup);
+    }
+  });
+
+  it('Hệ thống nạp Model .glb khai báo đầy đủ bảng ánh xạ, chuẩn hóa Box3 chạm mặt đất (y = 0) & bật đổ bóng', async () => {
+    // 1. Đầy đủ tên file .glb chuẩn cho nhà, khách sạn, cây, đèn & 6 quân cờ
+    expect(GLB_MODEL_SPECS.house_1.fileName).toBe('house_1.glb');
+    expect(GLB_MODEL_SPECS.house_2.fileName).toBe('house_2.glb');
+    expect(GLB_MODEL_SPECS.house_3.fileName).toBe('house_3.glb');
+    expect(GLB_MODEL_SPECS.house_4.fileName).toBe('house_4.glb');
+    expect(GLB_MODEL_SPECS.hotel.fileName).toBe('hotel.glb');
+    expect(GLB_MODEL_SPECS.tree.fileName).toBe('tree.glb');
+    expect(GLB_MODEL_SPECS.lamp.fileName).toBe('lamp.glb');
+    expect(Object.values(TOKEN_TO_MODEL_KEY).map((k) => GLB_MODEL_SPECS[k].fileName)).toEqual([
+      'token_bike.glb',
+      'token_boat.glb',
+      'token_hat.glb',
+      'token_crown.glb',
+      'token_lantern.glb',
+      'token_tophat.glb',
+    ]);
+
+    // 2. Chuẩn hóa 1 model raw quá khổ & lệch tâm (cao 10m, lệch X/Y/Z) -> vừa khuôn viên & đáy đúng y = 0
+    const rawScene = new THREE.Group();
+    const rawMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(8, 10, 6),
+      new THREE.MeshStandardMaterial({ color: 0xffffff })
+    );
+    rawMesh.position.set(12, 7.5, -9); // Đáy raw đang lơ lửng ở y = 2.5
+    rawScene.add(rawMesh);
+
+    const normalized = normalizeGlbModel(rawScene, GLB_MODEL_SPECS.hotel);
+    const box = new THREE.Box3().setFromObject(normalized, true);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+
+    expect(Math.abs(box.min.y)).toBeLessThan(0.001);
+    expect(Math.abs(center.x)).toBeLessThan(0.001);
+    expect(Math.abs(center.z)).toBeLessThan(0.001);
+    expect(size.x).toBeLessThanOrEqual(GLB_MODEL_SPECS.hotel.maxWidth + 0.001);
+    expect(size.z).toBeLessThanOrEqual(GLB_MODEL_SPECS.hotel.maxDepth + 0.001);
+    expect(size.y).toBeLessThanOrEqual(GLB_MODEL_SPECS.hotel.targetHeight + 0.001);
+    expect(rawMesh.castShadow).toBe(true);
+    expect(rawMesh.receiveShadow).toBe(true);
+
+    disposeObject3D(normalized);
+
+    // 3. Fallback an toàn khi thư mục public/models/ chưa có file .glb -> trả về null không lỗi
+    if (!isGlbModelAvailable('house_1')) {
+      const missing = await loadClonedGlbModel('house_1');
+      expect(missing).toBeNull();
     }
   });
 });

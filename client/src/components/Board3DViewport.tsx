@@ -7,6 +7,8 @@ import {
   useState,
 } from 'react';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import {
   AlertTriangle,
   Compass,
@@ -19,6 +21,14 @@ import {
 import { BOARD_TILES } from '@shared/boardData';
 import type { GameRoom, Player, PlayerTokenId } from '@shared/types';
 import {
+  disposeModel3DCache,
+  preloadAvailableGlbModels,
+} from '../lib/model3DAssets';
+import {
+  getTextureAssetUrl,
+  isTextureAssetAvailable,
+} from '../lib/vietnamTextures';
+import {
   BOARD_3D_LAYOUTS,
   ROAD_Y,
   SIDEWALK_Y,
@@ -29,6 +39,7 @@ import {
   createDaylightSkyDome,
   createTileTopTexture,
   disposeObject3D,
+  disposeSharedProceduralTextures,
   sampleBoardTrack,
   updateRoadsideSignTexture,
 } from '../lib/threeBoardBuilders';
@@ -57,6 +68,7 @@ interface TokenRuntime {
   group: THREE.Group;
   bodyGroup: THREE.Group;
   activeRing: THREE.Mesh;
+  particles: THREE.Points;
   displayPos: number;
   remainingSteps: number;
   targetTile: number;
@@ -264,6 +276,7 @@ export default function Board3DViewport({
           group: created.group,
           bodyGroup: created.bodyGroup,
           activeRing: created.activeRing,
+          particles: created.particles,
           displayPos: player.position,
           remainingSteps: 0,
           targetTile: player.position,
@@ -273,9 +286,10 @@ export default function Board3DViewport({
         rt.tokenMap.set(player.id, entry);
       }
 
+      const isActiveTurnToken = !player.isBankrupt && currentActive?.id === player.id;
       entry.group.visible = !player.isBankrupt;
-      entry.activeRing.visible =
-        !player.isBankrupt && currentActive?.id === player.id;
+      entry.activeRing.visible = isActiveTurnToken;
+      entry.particles.visible = isActiveTurnToken;
 
       if (isInitialSync) {
         entry.displayPos = player.position;
@@ -393,8 +407,9 @@ export default function Board3DViewport({
     renderer.setSize(initW, initH, false);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.04;
+    renderer.toneMappingExposure = 1.1;
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
     renderer.domElement.style.display = 'block';
@@ -402,36 +417,90 @@ export default function Board3DViewport({
     renderer.domElement.setAttribute('data-testid', 'board-3d-canvas');
     container.appendChild(renderer.domElement);
 
-    // Bầu trời ban ngày nắng dịu chuyển vàng ấm ở chân trời + sương mù nhẹ tạo chiều sâu phố phường
+    // Tải trước song song các model `.glb` có sẵn trong `public/models/` (không gửi 404 nếu thư mục trống)
+    preloadAvailableGlbModels();
+
+    // Bầu trời Nắng Chiều Vàng Ấm + sương mù màu nắng vàng ấm (#EFE3CE) giống 2 ảnh minh họa
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xc8e3f8);
-    scene.fog = new THREE.FogExp2(0xdce9f5, 0.0068);
-    scene.add(createDaylightSkyDome());
+    scene.background = new THREE.Color('#EFE3CE');
+    const sceneFog = new THREE.FogExp2('#EFE3CE', 0.0125);
+    scene.fog = sceneFog;
+    const fallbackSkyDome = createDaylightSkyDome();
+    scene.add(fallbackSkyDome);
+
+    // PMREMGenerator: Khởi tạo tức thì bằng RoomEnvironment, tự động nâng cấp sang `sunset.hdr` (CC0 Poly Haven)
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    pmremGenerator.compileEquirectangularShader();
+    const roomEnvironment = new RoomEnvironment();
+    let activeEnvRT: THREE.WebGLRenderTarget | null = pmremGenerator.fromScene(
+      roomEnvironment,
+      0.04
+    );
+    scene.environment = activeEnvRT.texture;
+    scene.environmentIntensity = 0.56;
+
+    let isDisposed = false;
+    if (isTextureAssetAvailable('sunset.hdr')) {
+      const hdrLoader = new HDRLoader();
+      hdrLoader.load(
+        getTextureAssetUrl('sunset.hdr'),
+        (hdrTex) => {
+          if (isDisposed) {
+            hdrTex.dispose();
+            return;
+          }
+          hdrTex.mapping = THREE.EquirectangularReflectionMapping;
+          const hdrEnvRT = pmremGenerator.fromEquirectangular(hdrTex);
+          hdrTex.dispose();
+
+          const oldEnvRT = activeEnvRT;
+          activeEnvRT = hdrEnvRT;
+          scene.environment = hdrEnvRT.texture;
+          scene.environmentIntensity = 0.82;
+          scene.background = hdrEnvRT.texture;
+          scene.backgroundBlurriness = 0.025;
+          scene.backgroundIntensity = 1.04;
+          fallbackSkyDome.visible = false;
+          oldEnvRT?.dispose();
+        },
+        undefined,
+        () => {
+          // Fallback an toàn giữ nguyên RoomEnvironment + bầu trời nắng chiều procedural
+        }
+      );
+    }
 
     // FOV 54° rộng thoáng chuẩn game góc nhìn thứ ba sát mặt đường
-    const camera = new THREE.PerspectiveCamera(54, initW / initH, 0.25, 190);
+    const camera = new THREE.PerspectiveCamera(54, initW / initH, 0.25, 195);
 
-    // Hệ ánh sáng Ban ngày nắng dịu (HemisphereLight + DirectionalLight nắng nghiêng đổ bóng mềm)
-    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x94a3b8, 1.15);
+    // Ánh sáng Golden Hour học theo 2 ảnh minh họa:
+    // - DirectionalLight góc nghiêng thấp (44, 24, 20) chiếu nắng chiều vàng ấm tạo bóng đổ dài rõ trên mặt nhựa đường
+    // - HemisphereLight trời xanh nhạt + phản xạ đất nắng ấm
+    const hemiLight = new THREE.HemisphereLight('#E3F2FD', '#EBD5B3', 0.92);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xfff4d6, 1.65);
-    sunLight.position.set(34, 42, 26);
+    const ambientFill = new THREE.AmbientLight('#FFF3D6', 0.14);
+    scene.add(ambientFill);
+
+    const isMobileViewport = window.innerWidth < 768;
+    const shadowSize = isMobileViewport ? 1024 : 2048;
+
+    const sunLight = new THREE.DirectionalLight('#FFE4A0', 2.45);
+    sunLight.position.set(44, 24, 20);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.shadow.mapSize.set(shadowSize, shadowSize);
     sunLight.shadow.camera.near = 8;
-    sunLight.shadow.camera.far = 115;
-    sunLight.shadow.camera.left = -33;
-    sunLight.shadow.camera.right = 33;
-    sunLight.shadow.camera.top = 33;
-    sunLight.shadow.camera.bottom = -33;
-    sunLight.shadow.bias = -0.0006;
-    sunLight.shadow.normalBias = 0.03;
+    sunLight.shadow.camera.far = 128;
+    sunLight.shadow.camera.left = -35;
+    sunLight.shadow.camera.right = 35;
+    sunLight.shadow.camera.top = 35;
+    sunLight.shadow.camera.bottom = -35;
+    sunLight.shadow.bias = -0.00045;
+    sunLight.shadow.normalBias = 0.02;
     scene.add(sunLight);
 
-    // Đèn phản xạ bầu trời góc đối diện giúp mảng tối tòa nhà sáng rõ chi tiết, không bị đen bệt
-    const skyFillLight = new THREE.DirectionalLight(0x93c5fd, 0.52);
-    skyFillLight.position.set(-28, 22, -24);
+    const skyFillLight = new THREE.DirectionalLight('#BAE6FD', 0.34);
+    skyFillLight.position.set(-28, 22, -26);
     scene.add(skyFillLight);
 
     const { boardGroup, tileNodes, pickableMeshes } = create40BoardTileNodes();
@@ -724,6 +793,20 @@ export default function Board3DViewport({
           const pulse = 1 + Math.sin(elapsed * 2.2) * 0.06;
           entry.activeRing.scale.set(pulse, pulse, 1);
         }
+
+        // Hạt ánh sáng vàng/xanh bay xoay nhẹ quanh quân cờ đang tới lượt
+        if (entry.particles.visible) {
+          entry.particles.rotation.y += dt * 0.95;
+          const posAttr = entry.particles.geometry.getAttribute(
+            'position'
+          ) as THREE.BufferAttribute;
+          for (let pIdx = 0; pIdx < posAttr.count; pIdx += 1) {
+            let py = posAttr.getY(pIdx) + dt * 0.32;
+            if (py > 1.12) py = 0.08;
+            posAttr.setY(pIdx, py);
+          }
+          posAttr.needsUpdate = true;
+        }
       }
 
       // 4. CAMERA SÁT MẶT ĐƯỜNG (OVER-THE-SHOULDER / STREET-LEVEL THIRD-PERSON)
@@ -817,13 +900,60 @@ export default function Board3DViewport({
       }
       camera.lookAt(tmpLookTarget);
 
+      // Chỉnh mật độ sương mù linh hoạt: 0.0125 ở Góc sát đường (nắng chiều ấm dịu) và 0.0055 ở Toàn bàn
+      const targetFogDensity =
+        runtime.cameraPreset === 'overview' ? 0.0055 : 0.0125;
+      sceneFog.density = THREE.MathUtils.lerp(
+        sceneFog.density,
+        targetFogDensity,
+        1 - Math.exp(-5.0 * dt)
+      );
+
+      // 5. Dọn gọn tầm nhìn Góc sát đường: chỉ hiển thị rõ 3–4 biển báo phía trước & gần nhân vật,
+      // làm mờ dần rồi ẩn các biển ở xa để khoe trọn mặt tiền tòa nhà `.glb` và dãy phố
+      const focusAheadX = runtime.camFocusPos.x + runtime.camForward.x * 3.8;
+      const focusAheadZ = runtime.camFocusPos.z + runtime.camForward.z * 3.8;
+      for (let i = 0; i < runtime.tileNodes.length; i += 1) {
+        const node = runtime.tileNodes[i];
+        if (!node.signGroup || node.signFadeMaterials.length === 0) continue;
+
+        if (runtime.cameraPreset === 'overview') {
+          node.signGroup.visible = true;
+          for (let m = 0; m < node.signFadeMaterials.length; m += 1) {
+            node.signFadeMaterials[m].opacity = 0.85;
+          }
+          continue;
+        }
+
+        const layout = BOARD_3D_LAYOUTS[i];
+        const dx = layout.center.x - focusAheadX;
+        const dz = layout.center.z - focusAheadZ;
+        const dist = Math.hypot(dx, dz);
+
+        let targetOpacity = 0;
+        if (dist <= 9.2) {
+          targetOpacity = 1;
+        } else if (dist < 16.5) {
+          targetOpacity = 1 - (dist - 9.2) / (16.5 - 9.2);
+        }
+
+        const visible = targetOpacity > 0.06;
+        node.signGroup.visible = visible;
+        if (visible) {
+          for (let m = 0; m < node.signFadeMaterials.length; m += 1) {
+            node.signFadeMaterials[m].opacity = targetOpacity;
+          }
+        }
+      }
+
       renderer.render(scene, camera);
     };
 
     rafId = window.requestAnimationFrame(animate);
 
-    // Giải phóng hoàn toàn vòng lặp render, listener và tài nguyên GPU khi chuyển về 2D
+    // Giải phóng hoàn toàn vòng lặp render, listener, HDR/PBR Environment, GLB cache và tài nguyên GPU khi chuyển về 2D
     return () => {
+      isDisposed = true;
       window.cancelAnimationFrame(rafId);
       if (resizeRafId) window.cancelAnimationFrame(resizeRafId);
       resizeObserver.disconnect();
@@ -834,7 +964,15 @@ export default function Board3DViewport({
       renderer.domElement.removeEventListener('pointercancel', onPointerUp);
       renderer.domElement.removeEventListener('wheel', onWheel);
 
+      scene.environment = null;
+      scene.background = null;
+      activeEnvRT?.dispose();
+      activeEnvRT = null;
+      roomEnvironment.dispose();
+      pmremGenerator.dispose();
       disposeObject3D(scene);
+      disposeSharedProceduralTextures();
+      disposeModel3DCache();
       runtime.tokenMap.clear();
       renderer.dispose();
       try {
@@ -1045,12 +1183,12 @@ export default function Board3DViewport({
         </div>
       </div>
 
-      {/* DESKTOP BOTTOM-RIGHT FLOATING HUD (sm+): Siêu gọn sát góc phải, mở rộng tầm nhìn vỉa hè & dãy nhà */}
+      {/* DESKTOP BOTTOM-RIGHT FLOATING HUD (sm+): Kính mờ Glassmorphism tinh tế (blur 10px), viền mảnh sáng */}
       <div className="hidden sm:flex pointer-events-none absolute bottom-2 right-2 z-20 flex-col items-end gap-1">
         {isPassiveHud ? (
           <div
             data-testid="hud-3d-passive"
-            className="pointer-events-auto max-w-[260px] bg-slate-950/62 backdrop-blur-md border border-white/15 rounded-2xl px-2.5 py-1.5 shadow-lg opacity-75 hover:opacity-100 transition-all duration-300 flex items-center gap-2.5"
+            className="pointer-events-auto max-w-[260px] bg-slate-950/60 backdrop-blur-[10px] border border-white/20 rounded-2xl px-2.5 py-1.5 shadow-[0_12px_32px_rgba(2,6,23,0.45)] opacity-80 hover:opacity-100 transition-all duration-300 flex items-center gap-2.5"
           >
             <DiceDisplay
               lastDice={game.lastDice}
@@ -1068,7 +1206,7 @@ export default function Board3DViewport({
         ) : (
           <div
             data-testid="hud-3d-active"
-            className={`hud-3d-compact pointer-events-auto w-full bg-slate-950/72 backdrop-blur-md border border-white/15 rounded-2xl p-2 shadow-2xl space-y-1.5 transition-all duration-200 ${
+            className={`hud-3d-compact pointer-events-auto w-full bg-slate-950/65 backdrop-blur-[10px] border border-white/20 rounded-2xl p-2 shadow-[0_18px_42px_-8px_rgba(2,6,23,0.68),inset_0_1px_0_rgba(255,255,255,0.16)] space-y-1.5 transition-all duration-200 ${
               isSingleActionCompact ? 'max-w-[292px]' : 'max-w-[332px]'
             }`}
           >
