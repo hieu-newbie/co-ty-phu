@@ -171,9 +171,138 @@ export const BOARD_3D_LAYOUTS = buildBoard3DLayouts();
 export { createGoldenHourSkyDome as createDaylightSkyDome };
 export { createBoardRoadTileTexture as createTileTopTexture };
 
-/** Giải phóng toàn bộ procedural PBR textures dùng chung khi thoát chế độ 3D */
+const sharedWallMatCache = new Map<VietnamWallTone, THREE.MeshStandardMaterial>();
+const sharedRoofMatCache = new Map<ClayRoofTone, THREE.MeshStandardMaterial>();
+const sharedPlotPadMatCache = new Map<string, THREE.MeshStandardMaterial>();
+const sharedAwningMatCache = new Map<string, THREE.MeshStandardMaterial>();
+
+interface CommonPlotMaterials {
+  warmShutterMat: THREE.MeshStandardMaterial;
+  dayShutterMat: THREE.MeshStandardMaterial;
+  rollingDoorMat: THREE.MeshStandardMaterial;
+  warmShopGlassMat: THREE.MeshStandardMaterial;
+  creamTrimMat: THREE.MeshStandardMaterial;
+  woodDarkMat: THREE.MeshStandardMaterial;
+  goldAccentMat: THREE.MeshStandardMaterial;
+}
+
+let sharedCommonPlotMats: CommonPlotMaterials | null = null;
+
+function markSharedMaterial<T extends THREE.Material>(mat: T): T {
+  mat.userData.sharedAsset = true;
+  return mat;
+}
+
+function getCommonPlotMaterials(): CommonPlotMaterials {
+  if (sharedCommonPlotMats) return sharedCommonPlotMats;
+  sharedCommonPlotMats = {
+    warmShutterMat: markSharedMaterial(
+      new THREE.MeshStandardMaterial({
+        map: getWoodenShutterWindowTexture(true),
+        roughness: 0.35,
+        metalness: 0.12,
+      })
+    ),
+    dayShutterMat: markSharedMaterial(
+      new THREE.MeshStandardMaterial({
+        map: getWoodenShutterWindowTexture(false),
+        roughness: 0.3,
+        metalness: 0.2,
+      })
+    ),
+    rollingDoorMat: markSharedMaterial(
+      new THREE.MeshStandardMaterial({
+        map: getRollingShutterTexture(),
+        roughness: 0.42,
+        metalness: 0.45,
+      })
+    ),
+    warmShopGlassMat: markSharedMaterial(
+      new THREE.MeshStandardMaterial({
+        color: 0xfef08a,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.42,
+        roughness: 0.2,
+        metalness: 0.25,
+      })
+    ),
+    creamTrimMat: markSharedMaterial(
+      new THREE.MeshStandardMaterial({
+        color: 0xe0d3ba,
+        roughness: 0.72,
+        metalness: 0.0,
+        envMapIntensity: 0.35,
+      })
+    ),
+    woodDarkMat: markSharedMaterial(
+      new THREE.MeshStandardMaterial({
+        color: 0x5c2d16,
+        roughness: 0.72,
+      })
+    ),
+    goldAccentMat: markSharedMaterial(
+      new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        emissive: 0xb45309,
+        emissiveIntensity: 0.2,
+        roughness: 0.28,
+        metalness: 0.65,
+      })
+    ),
+  };
+  return sharedCommonPlotMats;
+}
+
+function getSharedPlotPadMat(isMortgaged: boolean): THREE.MeshStandardMaterial {
+  const key = isMortgaged ? 'mortgaged' : 'normal';
+  const existing = sharedPlotPadMatCache.get(key);
+  if (existing) return existing;
+  const mat = markSharedMaterial(
+    createSidewalkPbrMaterial(2, 2, isMortgaged ? 0x8a929c : 0xd0c7b8)
+  );
+  sharedPlotPadMatCache.set(key, mat);
+  return mat;
+}
+
+function getSharedAwningMat(hex: string): THREE.MeshStandardMaterial {
+  const existing = sharedAwningMatCache.get(hex);
+  if (existing) return existing;
+  const mat = markSharedMaterial(
+    new THREE.MeshStandardMaterial({
+      map: getStripedAwningTexture(hex),
+      roughness: 0.65,
+    })
+  );
+  sharedAwningMatCache.set(hex, mat);
+  return mat;
+}
+
+/** Giải phóng toàn bộ procedural PBR textures & material cache dùng chung khi thoát chế độ 3D */
 export function disposeSharedProceduralTextures(): void {
+  for (const mat of sharedWallMatCache.values()) mat.dispose();
+  sharedWallMatCache.clear();
+  for (const mat of sharedRoofMatCache.values()) mat.dispose();
+  sharedRoofMatCache.clear();
+  for (const mat of sharedPlotPadMatCache.values()) mat.dispose();
+  sharedPlotPadMatCache.clear();
+  for (const mat of sharedAwningMatCache.values()) mat.dispose();
+  sharedAwningMatCache.clear();
+  if (sharedCommonPlotMats) {
+    Object.values(sharedCommonPlotMats).forEach((m) => m.dispose());
+    sharedCommonPlotMats = null;
+  }
   disposeVietnamTextures();
+}
+
+/** Tìm nhanh mesh ngôi sao xoay trên nóc Khách sạn 1 lần sau khi dựng (tránh traverse mỗi frame) */
+export function findHotelSpinStar(root: THREE.Object3D): THREE.Object3D | null {
+  let found: THREE.Object3D | null = null;
+  root.traverse((child) => {
+    if (!found && child.userData?.spinStar) {
+      found = child;
+    }
+  });
+  return found;
 }
 
 /** Dọn sạch toàn bộ geometry, material và texture không thuộc cache dùng chung */
@@ -214,14 +343,22 @@ export function disposeObject3D(root: THREE.Object3D): void {
 // Các thành phần kiến trúc Phố Cổ Việt Nam chi tiết (Helper builders)
 // ============================================================================
 
-/** Tạo vật liệu tường vữa phố cổ Việt Nam (ưu tiên ảnh PBR CC0 thật trong `public/textures/`) */
+/** Tạo hoặc tái sử dụng vật liệu tường vữa phố cổ Việt Nam (cache tránh biên dịch lại shader giữa ván) */
 function createWallMat(tone: VietnamWallTone): THREE.MeshStandardMaterial {
-  return createVietnamWallPbrMaterial(tone);
+  const existing = sharedWallMatCache.get(tone);
+  if (existing) return existing;
+  const mat = markSharedMaterial(createVietnamWallPbrMaterial(tone));
+  sharedWallMatCache.set(tone, mat);
+  return mat;
 }
 
-/** Tạo vật liệu mái ngói đất nung PBR (ưu tiên ảnh PBR CC0 thật trong `public/textures/`) */
+/** Tạo hoặc tái sử dụng vật liệu mái ngói đất nung PBR */
 function createRoofMat(tone: ClayRoofTone): THREE.MeshStandardMaterial {
-  return createClayRoofPbrMaterial(tone);
+  const existing = sharedRoofMatCache.get(tone);
+  if (existing) return existing;
+  const mat = markSharedMaterial(createClayRoofPbrMaterial(tone));
+  sharedRoofMatCache.set(tone, mat);
+  return mat;
 }
 
 /** Treo đèn lồng đỏ Hội An / Phố Cổ phát sáng ấm dưới mái hiên */
@@ -585,11 +722,7 @@ export function create3DPlotStructure(
   const lotW = 2.94;
   const lotD = 2.68;
 
-  const padMat = createSidewalkPbrMaterial(
-    2,
-    2,
-    isMortgaged ? 0x8a929c : 0xd0c7b8
-  );
+  const padMat = getSharedPlotPadMat(isMortgaged);
   const pad = new THREE.Mesh(new THREE.BoxGeometry(lotW, 0.12, lotD), padMat);
   pad.position.y = 0.06;
   pad.receiveShadow = true;
@@ -619,45 +752,15 @@ export function create3DPlotStructure(
     });
   }
 
-  const warmShutterMat = new THREE.MeshStandardMaterial({
-    map: getWoodenShutterWindowTexture(true),
-    roughness: 0.35,
-    metalness: 0.12,
-  });
-  const dayShutterMat = new THREE.MeshStandardMaterial({
-    map: getWoodenShutterWindowTexture(false),
-    roughness: 0.3,
-    metalness: 0.2,
-  });
-  const rollingDoorMat = new THREE.MeshStandardMaterial({
-    map: getRollingShutterTexture(),
-    roughness: 0.42,
-    metalness: 0.45,
-  });
-  const warmShopGlassMat = new THREE.MeshStandardMaterial({
-    color: 0xfef08a,
-    emissive: 0xf59e0b,
-    emissiveIntensity: 0.42,
-    roughness: 0.2,
-    metalness: 0.25,
-  });
-  const creamTrimMat = new THREE.MeshStandardMaterial({
-    color: 0xe0d3ba,
-    roughness: 0.72,
-    metalness: 0.0,
-    envMapIntensity: 0.35,
-  });
-  const woodDarkMat = new THREE.MeshStandardMaterial({
-    color: 0x5c2d16,
-    roughness: 0.72,
-  });
-  const goldAccentMat = new THREE.MeshStandardMaterial({
-    color: 0xf59e0b,
-    emissive: 0xb45309,
-    emissiveIntensity: 0.2,
-    roughness: 0.28,
-    metalness: 0.65,
-  });
+  const {
+    warmShutterMat,
+    dayShutterMat,
+    rollingDoorMat,
+    warmShopGlassMat,
+    creamTrimMat,
+    woodDarkMat,
+    goldAccentMat,
+  } = getCommonPlotMaterials();
 
   // ==========================================================================
   // CÔNG TRÌNH ĐẶC BIỆT: BẾN XE, ĐIỆN LỰC, CẤP NƯỚC, CƠ HỘI, KHÍ VẬN, TRẠM THUẾ
@@ -1164,10 +1267,7 @@ export function create3DPlotStructure(
     shopDoor.position.set(0, 0.56, 0.91);
     cluster.add(shopDoor);
 
-    const awningMat = new THREE.MeshStandardMaterial({
-      map: getStripedAwningTexture(groupHex),
-      roughness: 0.65,
-    });
+    const awningMat = getSharedAwningMat(groupHex);
     const awning = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.12, 0.42), awningMat);
     awning.position.set(0, 1.08, 1.06);
     awning.rotation.x = 0.22;
@@ -1282,10 +1382,7 @@ export function create3DPlotStructure(
     groundDoor.position.set(ux, 0.52, frontZ + 0.02);
     cluster.add(groundDoor);
 
-    const stripedAwningMat = new THREE.MeshStandardMaterial({
-      map: getStripedAwningTexture(i % 2 === 0 ? groupHex : '#0f766e'),
-      roughness: 0.65,
-    });
+    const stripedAwningMat = getSharedAwningMat(i % 2 === 0 ? groupHex : '#0f766e');
     const awning = new THREE.Mesh(
       new THREE.BoxGeometry(unitW * 0.92, 0.1, 0.34),
       stripedAwningMat
@@ -2878,6 +2975,7 @@ export interface Tile3DNode {
   signFaceMaterial: THREE.MeshStandardMaterial | null;
   signFadeMaterials: THREE.MeshStandardMaterial[];
   buildingAnchor: THREE.Group;
+  hotelStarMesh: THREE.Object3D | null;
   upgradeGlowGroup: THREE.Group | null;
   upgradeGlowMat: THREE.MeshBasicMaterial | null;
   upgradeGlowTimer: number;
@@ -3068,6 +3166,7 @@ export function create40BoardTileNodes(): {
       signFaceMaterial,
       signFadeMaterials,
       buildingAnchor,
+      hotelStarMesh: null,
       upgradeGlowGroup,
       upgradeGlowMat,
       upgradeGlowTimer: 0,

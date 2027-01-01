@@ -40,6 +40,7 @@ import {
   createTileTopTexture,
   disposeObject3D,
   disposeSharedProceduralTextures,
+  findHotelSpinStar,
   sampleBoardTrack,
   updateRoadsideSignTexture,
 } from '../lib/threeBoardBuilders';
@@ -53,6 +54,7 @@ interface Board3DViewportProps {
   isMyTurn: boolean;
   highlightedTileId: number | null;
   isRolling: boolean;
+  smoothMode?: boolean;
   phaseLabel: string;
   onSelectTile: (tileId: number) => void;
   onFallbackTo2D: () => void;
@@ -80,6 +82,7 @@ interface ThreeSceneRuntime {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
+  sunLight: THREE.DirectionalLight;
   tileNodes: Tile3DNode[];
   pickableMeshes: THREE.Object3D[];
   tokensGroup: THREE.Group;
@@ -124,6 +127,7 @@ export default function Board3DViewport({
   isMyTurn,
   highlightedTileId,
   isRolling,
+  smoothMode = false,
   phaseLabel,
   onSelectTile,
   onFallbackTo2D,
@@ -132,6 +136,8 @@ export default function Board3DViewport({
   const game = room.gameState!;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const runtimeRef = useRef<ThreeSceneRuntime | null>(null);
+  const smoothModeRef = useRef(smoothMode);
+  smoothModeRef.current = smoothMode;
 
   const [webglError, setWebglError] = useState<string | null>(null);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('street_level');
@@ -221,6 +227,7 @@ export default function Board3DViewport({
             isMortgaged
           );
           node.buildingAnchor.add(structure);
+          node.hotelStarMesh = houses === 5 ? findHotelSpinStar(structure) : null;
 
           // Khi mới mua đất hoặc xây/nâng cấp nhà -> công trình mọc lên có độ nảy mượt + viền sáng màu chủ sở hữu ~1.8s
           if (justBuiltOrUpgraded || justBought) {
@@ -289,7 +296,7 @@ export default function Board3DViewport({
       const isActiveTurnToken = !player.isBankrupt && currentActive?.id === player.id;
       entry.group.visible = !player.isBankrupt;
       entry.activeRing.visible = isActiveTurnToken;
-      entry.particles.visible = isActiveTurnToken;
+      entry.particles.visible = isActiveTurnToken && !smoothModeRef.current;
 
       if (isInitialSync) {
         entry.displayPos = player.position;
@@ -403,9 +410,12 @@ export default function Board3DViewport({
 
     const initW = Math.max(container.clientWidth, 320);
     const initH = Math.max(container.clientHeight, 320);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const initialSmooth = smoothModeRef.current;
+    renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio || 1, initialSmooth ? 1 : 1.5)
+    );
     renderer.setSize(initW, initH, false);
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = !initialSmooth;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -484,7 +494,7 @@ export default function Board3DViewport({
 
     const sunLight = new THREE.DirectionalLight('#ffd8a8', 1.45);
     sunLight.position.set(44, 24, 20);
-    sunLight.castShadow = true;
+    sunLight.castShadow = !initialSmooth;
     sunLight.shadow.mapSize.set(shadowSize, shadowSize);
     sunLight.shadow.camera.near = 8;
     sunLight.shadow.camera.far = 128;
@@ -506,6 +516,7 @@ export default function Board3DViewport({
       scene,
       camera,
       renderer,
+      sunLight,
       tileNodes,
       pickableMeshes,
       tokensGroup,
@@ -665,8 +676,15 @@ export default function Board3DViewport({
     let rafId = 0;
     let lastTime = performance.now();
     let elapsed = 0;
+    let lastSignFocusX = Number.NaN;
+    let lastSignFocusZ = Number.NaN;
+    let lastSignPreset: CameraPreset | null = null;
 
     const animate = (now: number) => {
+      if (isDisposed || document.hidden) {
+        rafId = 0;
+        return;
+      }
       rafId = window.requestAnimationFrame(animate);
       const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
@@ -700,13 +718,9 @@ export default function Board3DViewport({
           }
         }
 
-        // Ngôi sao vàng trên nóc Khách sạn cấp 5 xoay chậm êm dịu
-        if (node.currentBuildingSignature.startsWith('5|')) {
-          node.buildingAnchor.traverse((child) => {
-            if (child.userData.spinStar) {
-              child.rotation.y += dt * 0.85;
-            }
-          });
+        // Ngôi sao vàng trên nóc Khách sạn cấp 5 xoay chậm êm dịu (cache trực tiếp, không traverse)
+        if (node.hotelStarMesh) {
+          node.hotelStarMesh.rotation.y += dt * 0.85;
         }
       }
 
@@ -787,18 +801,10 @@ export default function Board3DViewport({
           entry.activeRing.scale.set(pulse, pulse, 1);
         }
 
-        // Hạt ánh sáng vàng/xanh bay xoay nhẹ quanh quân cờ đang tới lượt
-        if (entry.particles.visible) {
+        // Hạt ánh sáng vàng/xanh bay xoay thuần GPU transform (không cập nhật BufferAttribute mỗi frame)
+        if (entry.particles.visible && !smoothModeRef.current) {
           entry.particles.rotation.y += dt * 0.95;
-          const posAttr = entry.particles.geometry.getAttribute(
-            'position'
-          ) as THREE.BufferAttribute;
-          for (let pIdx = 0; pIdx < posAttr.count; pIdx += 1) {
-            let py = posAttr.getY(pIdx) + dt * 0.32;
-            if (py > 1.12) py = 0.08;
-            posAttr.setY(pIdx, py);
-          }
-          posAttr.needsUpdate = true;
+          entry.particles.position.y = Math.sin(elapsed * 2.4) * 0.08;
         }
       }
 
@@ -902,39 +908,49 @@ export default function Board3DViewport({
         1 - Math.exp(-5.0 * dt)
       );
 
-      // 5. Dọn gọn tầm nhìn Góc sát đường: chỉ hiển thị rõ 3–4 biển báo phía trước & gần nhân vật,
-      // làm mờ dần rồi ẩn các biển ở xa để khoe trọn mặt tiền tòa nhà `.glb` và dãy phố
+      // 5. Dọn gọn tầm nhìn Góc sát đường: chỉ cập nhật opacity biển báo khi tiêu điểm camera dịch chuyển đủ xa
       const focusAheadX = runtime.camFocusPos.x + runtime.camForward.x * 3.8;
       const focusAheadZ = runtime.camFocusPos.z + runtime.camForward.z * 3.8;
-      for (let i = 0; i < runtime.tileNodes.length; i += 1) {
-        const node = runtime.tileNodes[i];
-        if (!node.signGroup || node.signFadeMaterials.length === 0) continue;
+      const signNeedsUpdate =
+        lastSignPreset !== runtime.cameraPreset ||
+        Number.isNaN(lastSignFocusX) ||
+        Math.hypot(focusAheadX - lastSignFocusX, focusAheadZ - lastSignFocusZ) >= 0.04;
 
-        if (runtime.cameraPreset === 'overview') {
-          node.signGroup.visible = true;
-          for (let m = 0; m < node.signFadeMaterials.length; m += 1) {
-            node.signFadeMaterials[m].opacity = 0.85;
+      if (signNeedsUpdate) {
+        lastSignPreset = runtime.cameraPreset;
+        lastSignFocusX = focusAheadX;
+        lastSignFocusZ = focusAheadZ;
+
+        for (let i = 0; i < runtime.tileNodes.length; i += 1) {
+          const node = runtime.tileNodes[i];
+          if (!node.signGroup || node.signFadeMaterials.length === 0) continue;
+
+          if (runtime.cameraPreset === 'overview') {
+            node.signGroup.visible = true;
+            for (let m = 0; m < node.signFadeMaterials.length; m += 1) {
+              node.signFadeMaterials[m].opacity = 0.85;
+            }
+            continue;
           }
-          continue;
-        }
 
-        const layout = BOARD_3D_LAYOUTS[i];
-        const dx = layout.center.x - focusAheadX;
-        const dz = layout.center.z - focusAheadZ;
-        const dist = Math.hypot(dx, dz);
+          const layout = BOARD_3D_LAYOUTS[i];
+          const dx = layout.center.x - focusAheadX;
+          const dz = layout.center.z - focusAheadZ;
+          const dist = Math.hypot(dx, dz);
 
-        let targetOpacity = 0;
-        if (dist <= 9.2) {
-          targetOpacity = 1;
-        } else if (dist < 16.5) {
-          targetOpacity = 1 - (dist - 9.2) / (16.5 - 9.2);
-        }
+          let targetOpacity = 0;
+          if (dist <= 9.2) {
+            targetOpacity = 1;
+          } else if (dist < 16.5) {
+            targetOpacity = 1 - (dist - 9.2) / (16.5 - 9.2);
+          }
 
-        const visible = targetOpacity > 0.06;
-        node.signGroup.visible = visible;
-        if (visible) {
-          for (let m = 0; m < node.signFadeMaterials.length; m += 1) {
-            node.signFadeMaterials[m].opacity = targetOpacity;
+          const visible = targetOpacity > 0.06;
+          node.signGroup.visible = visible;
+          if (visible) {
+            for (let m = 0; m < node.signFadeMaterials.length; m += 1) {
+              node.signFadeMaterials[m].opacity = targetOpacity;
+            }
           }
         }
       }
@@ -942,12 +958,30 @@ export default function Board3DViewport({
       renderer.render(scene, camera);
     };
 
-    rafId = window.requestAnimationFrame(animate);
+    // Tạm dừng hoàn toàn vòng lặp WebGL 3D khi người chơi chuyển sang tab khác
+    const handleVisibilityChange = () => {
+      if (isDisposed) return;
+      if (document.hidden) {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (!rafId) {
+        lastTime = performance.now();
+        rafId = window.requestAnimationFrame(animate);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    if (!document.hidden) {
+      rafId = window.requestAnimationFrame(animate);
+    }
 
     // Giải phóng hoàn toàn vòng lặp render, listener, HDR/PBR Environment, GLB cache và tài nguyên GPU khi chuyển về 2D
     return () => {
       isDisposed = true;
-      window.cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (rafId) window.cancelAnimationFrame(rafId);
       if (resizeRafId) window.cancelAnimationFrame(resizeRafId);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
@@ -983,6 +1017,23 @@ export default function Board3DViewport({
   useEffect(() => {
     syncSceneWithGameState(false);
   }, [room, activePlayer?.id, highlightedTileId, syncSceneWithGameState]);
+
+  // Cập nhật ngay pixelRatio, bóng đổ và hạt ánh sáng khi bật/tắt Chế độ Mượt trong lúc đang xem 3D
+  useEffect(() => {
+    const rt = runtimeRef.current;
+    if (!rt) return;
+    rt.renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio || 1, smoothMode ? 1 : 1.5)
+    );
+    rt.renderer.shadowMap.enabled = !smoothMode;
+    rt.sunLight.castShadow = !smoothMode;
+    rt.renderer.shadowMap.needsUpdate = true;
+    const activeId = livePropsRef.current.activePlayer?.id;
+    for (const entry of rt.tokenMap.values()) {
+      entry.particles.visible =
+        !smoothMode && entry.group.visible && entry.playerId === activeId;
+    }
+  }, [smoothMode]);
 
   const activeTile = activePlayer
     ? BOARD_TILES[activePlayer.position]
@@ -1171,6 +1222,8 @@ export default function Board3DViewport({
           <DiceDisplay
             lastDice={game.lastDice}
             isRolling={isRolling}
+            smoothMode={smoothMode}
+            playSound
             mini
           />
         </div>
@@ -1186,6 +1239,8 @@ export default function Board3DViewport({
             <DiceDisplay
               lastDice={game.lastDice}
               isRolling={isRolling}
+              smoothMode={smoothMode}
+              playSound
               mini
             />
             <p
@@ -1207,6 +1262,8 @@ export default function Board3DViewport({
               <DiceDisplay
                 lastDice={game.lastDice}
                 isRolling={isRolling}
+                smoothMode={smoothMode}
+                playSound
                 mini
               />
               <p

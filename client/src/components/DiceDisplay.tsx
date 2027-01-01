@@ -1,15 +1,21 @@
-import { memo } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { DiceRollResult } from '@shared/types';
+import { soundEngine } from '../lib/sound';
 
 interface DiceDisplayProps {
   lastDice: DiceRollResult | null;
-  isRolling: boolean;
+  /** Bật quay từ trạng thái pha MOVING hoặc để component tự quản lý theo rollId */
+  isRolling?: boolean;
   compact?: boolean;
   mini?: boolean;
+  /** Chế độ Mượt: dùng xúc xắc 2D thuần transform GPU thay vì 6 mặt preserve-3d */
+  smoothMode?: boolean;
+  /** Chỉ bật tiếng xúc xắc ở instance chính để tránh phát trùng lặp */
+  playSound?: boolean;
 }
 
 // Vị trí 9 chấm trong lưới 3x3 cho mỗi mặt xúc xắc (1..6)
-const PIP_POSITIONS: Record<number, number[]> = {
+const PIP_POSITIONS: Record<number, readonly number[]> = {
   1: [4],
   2: [2, 6],
   3: [2, 4, 6],
@@ -28,7 +34,7 @@ const FACE_SETTLE_ROTATION: Record<number, string> = {
   6: 'rotateX(0deg) rotateY(180deg)',
 };
 
-const CUBE_FACES: Array<{ value: number; transform: string }> = [
+const CUBE_FACES: ReadonlyArray<{ value: number; transform: string }> = [
   { value: 1, transform: 'rotateY(0deg) translateZ(var(--die-half))' },
   { value: 6, transform: 'rotateY(180deg) translateZ(var(--die-half))' },
   { value: 2, transform: 'rotateY(90deg) translateZ(var(--die-half))' },
@@ -37,7 +43,12 @@ const CUBE_FACES: Array<{ value: number; transform: string }> = [
   { value: 4, transform: 'rotateX(-90deg) translateZ(var(--die-half))' },
 ];
 
-function DieFace({
+const PIP_SLOTS = [0, 1, 2, 3, 4, 5, 6, 7, 8] as const;
+
+// Khử trùng lặp âm thanh xúc xắc giữa 2D và 2 instance responsive trong 3D
+let lastPlayedDiceSoundRollId: string | null = null;
+
+const DieFace = memo(function DieFace({
   value,
   compact,
   mini,
@@ -59,7 +70,7 @@ function DieFace({
             : 'rounded-[10px] sm:rounded-[12px] p-2 sm:p-2.5 gap-[2px]'
       }`}
     >
-      {Array.from({ length: 9 }).map((_, idx) => {
+      {PIP_SLOTS.map((idx) => {
         const visible = pips.includes(idx);
         const isBigCenterAce = value === 1 && idx === 4;
         return (
@@ -89,34 +100,56 @@ function DieFace({
       })}
     </div>
   );
-}
+});
 
-function CubeDie3D({
+const CubeDie = memo(function CubeDie({
   value,
   rolling,
   compact,
   mini,
   variant,
+  smoothMode,
 }: {
   value: number;
   rolling: boolean;
   compact: boolean;
   mini: boolean;
   variant: 'a' | 'b';
+  smoothMode: boolean;
 }) {
+  const sizeCls = mini
+    ? 'die-size-mini'
+    : compact
+      ? 'die-size-compact'
+      : 'die-size-responsive';
+
+  // Chế độ Mượt: 1 mặt phẳng xoay GPU siêu nhẹ (không dựng 6 mặt preserve-3d)
+  if (smoothMode) {
+    return (
+      <div className="flex flex-col items-center">
+        <div
+          className={`relative select-none ${sizeCls} ${
+            rolling
+              ? variant === 'a'
+                ? 'animate-dice-smooth-a'
+                : 'animate-dice-smooth-b'
+              : ''
+          }`}
+          aria-label={`Xúc xắc ${value}`}
+        >
+          <DieFace value={value} compact={compact} mini={mini} />
+        </div>
+      </div>
+    );
+  }
+
   const settleTransform =
     FACE_SETTLE_ROTATION[value] ?? FACE_SETTLE_ROTATION[1];
 
   return (
     <div className="flex flex-col items-center">
       <div
-        className={`dice-scene select-none ${
-          mini
-            ? 'die-size-mini'
-            : compact
-              ? 'die-size-compact'
-              : 'die-size-responsive'
-        }`}
+        className={`dice-scene select-none ${sizeCls}`}
         aria-label={`Xúc xắc ${value}`}
       >
         <div
@@ -143,25 +176,52 @@ function CubeDie3D({
           ))}
         </div>
       </div>
-      {/* Đổ bóng mềm trên mặt nỉ bàn cờ dưới chân xúc xắc 3D */}
+      {/* Bóng đổ thuần radial-gradient (không dùng filter: blur()) để giữ 60fps */}
       {!mini && (
         <span
           aria-hidden="true"
-          className={`mt-1.5 rounded-full bg-black/55 blur-[3px] transition-all duration-300 ${
-            rolling ? 'w-7 h-1.5 opacity-45 scale-75' : 'w-9 h-2 opacity-75'
+          className={`dice-shadow-oval mt-1.5 w-10 h-2 rounded-full ${
+            rolling ? 'opacity-45 scale-75' : 'opacity-80 scale-100'
           }`}
         />
       )}
     </div>
   );
-}
+});
 
+/**
+ * Component Xúc xắc độc lập tự quản lý trạng thái quay bằng CSS Keyframes GPU:
+ * - Tách hoàn toàn state `rollingAnim` khỏi component cha GameBoard để khi bấm
+ *   Tung Xúc Xắc không kéo theo re-render cả bàn cờ, bảng người chơi hay chat.
+ */
 export const DiceDisplay = memo(function DiceDisplay({
   lastDice,
-  isRolling,
+  isRolling = false,
   compact = false,
   mini = false,
+  smoothMode = false,
+  playSound = false,
 }: DiceDisplayProps) {
+  const [internalRolling, setInternalRolling] = useState(false);
+  const lastRollIdRef = useRef<string | null>(lastDice?.rollId ?? null);
+
+  useEffect(() => {
+    const rollId = lastDice?.rollId ?? null;
+    if (!rollId || rollId === lastRollIdRef.current) return;
+    lastRollIdRef.current = rollId;
+
+    if (playSound && lastPlayedDiceSoundRollId !== rollId) {
+      lastPlayedDiceSoundRollId = rollId;
+      soundEngine.playDiceRoll();
+    }
+
+    setInternalRolling(true);
+    const duration = smoothMode ? 360 : 480;
+    const timer = window.setTimeout(() => setInternalRolling(false), duration);
+    return () => window.clearTimeout(timer);
+  }, [lastDice?.rollId, smoothMode, playSound]);
+
+  const activeRolling = isRolling || internalRolling;
   const die1 = lastDice?.die1 ?? 1;
   const die2 = lastDice?.die2 ?? 6;
   const total = lastDice ? lastDice.total : null;
@@ -172,22 +232,24 @@ export const DiceDisplay = memo(function DiceDisplay({
         mini ? 'gap-1.5' : 'gap-3 sm:gap-4'
       }`}
     >
-      <CubeDie3D
+      <CubeDie
         value={die1}
-        rolling={isRolling}
+        rolling={activeRolling}
         compact={compact}
         mini={mini}
         variant="a"
+        smoothMode={smoothMode}
       />
-      <CubeDie3D
+      <CubeDie
         value={die2}
-        rolling={isRolling}
+        rolling={activeRolling}
         compact={compact}
         mini={mini}
         variant="b"
+        smoothMode={smoothMode}
       />
 
-      {!isRolling && total !== null && (
+      {!activeRolling && total !== null && (
         <div className={`flex flex-col items-start ${mini ? 'pl-0.5' : 'pl-1'}`}>
           <span
             className={`uppercase tracking-widest text-emerald-200/80 font-bold leading-none ${
@@ -199,7 +261,7 @@ export const DiceDisplay = memo(function DiceDisplay({
           <div className="flex items-center gap-1">
             <span
               data-testid="dice-total"
-              className={`font-mono-pin font-black text-white leading-none drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)] ${
+              className={`font-mono-pin font-black text-white leading-none ${
                 mini ? 'text-base' : 'text-xl sm:text-3xl'
               }`}
             >
@@ -207,8 +269,10 @@ export const DiceDisplay = memo(function DiceDisplay({
             </span>
             {lastDice?.isDouble && (
               <span
-                className={`font-black uppercase rounded bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950 border-b border-orange-800 shadow-md ${
-                  mini ? 'text-[8px] px-1 py-[1px]' : 'text-[9px] sm:text-[10px] px-1.5 py-0.5'
+                className={`font-black uppercase rounded bg-gradient-to-b from-amber-300 to-orange-500 text-slate-950 border-b border-orange-800 ${
+                  mini
+                    ? 'text-[8px] px-1 py-[1px]'
+                    : 'text-[9px] sm:text-[10px] px-1.5 py-0.5'
                 }`}
               >
                 ĐÔI!

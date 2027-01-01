@@ -34,7 +34,7 @@ import {
 } from './random';
 
 const MAX_GAME_LOGS = 100;
-const MOVE_ANIMATION_MS = 720;
+const MOVE_ANIMATION_MS = 520;
 const RENT_DISPLAY_MS = 1300;
 
 const CHANCE_MAP = new Map<string, GameCard>(CHANCE_CARDS.map((c) => [c.id, c]));

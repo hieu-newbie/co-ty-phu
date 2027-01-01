@@ -24,7 +24,6 @@
       radial-gradient(circle at 86% 14%, rgba(99, 102, 241, 0.14), transparent 40%),
       radial-gradient(circle at 50% 92%, rgba(13, 148, 136, 0.12), transparent 50%),
       linear-gradient(160deg, #090e1a 0%, #0c1324 55%, #070b14 100%);
-    background-attachment: fixed;
     color: #f1f5f9;
     -webkit-tap-highlight-color: transparent;
   }
@@ -107,6 +106,7 @@
 .board-modern-grid {
   background-color: #1e293b;
   border: 1px solid rgba(15, 23, 42, 0.85);
+  contain: layout style;
 }
 
 /* Mặt trung tâm bàn cờ phong cách mặt bàn nỉ board game (felt texture dịu mắt + viền mảnh) */
@@ -282,9 +282,10 @@
   animation: card-flip-in 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Xúc xắc 3D vát cạnh, đổ bóng đa lớp và chấm lõm chân thực */
+/* Xúc xắc 3D chạy hoàn toàn trên GPU compositor (bỏ outer blur box-shadow trên 6 mặt đang xoay) */
 .dice-scene {
   perspective: 620px;
+  contain: layout style;
 }
 
 .die-size-responsive {
@@ -339,58 +340,102 @@
   height: 100%;
   transform-style: preserve-3d;
   will-change: transform;
-  transition: transform 0.58s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .dice-face {
   position: absolute;
   inset: 0;
   backface-visibility: hidden;
-  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 48%, #e2e8f0 84%, #cbd5e1 100%);
-  border: 2px solid #f1f5f9;
-  box-shadow:
-    inset 2px 2px 5px rgba(255, 255, 255, 0.98),
-    inset -2.5px -2.5px 6px rgba(15, 23, 42, 0.26),
-    0 10px 22px -6px rgba(2, 6, 23, 0.68),
-    0 4px 10px -2px rgba(2, 6, 23, 0.45);
+  background: linear-gradient(145deg, #ffffff 0%, #f8fafc 52%, #e2e8f0 88%, #cbd5e1 100%);
+  border: 1.5px solid #cbd5e1;
+  box-shadow: inset 1.5px 1.5px 3px rgba(255, 255, 255, 0.95),
+    inset -1.5px -1.5px 3px rgba(15, 23, 42, 0.22);
+}
+
+.dice-shadow-oval {
+  background: radial-gradient(ellipse at center, rgba(2, 6, 23, 0.6) 0%, rgba(2, 6, 23, 0) 72%);
+  will-change: transform, opacity;
+  transition: transform 0.24s ease-out, opacity 0.24s ease-out;
 }
 
 .dice-pip-dark {
   background: radial-gradient(circle at 65% 65%, #334155 0%, #0f172a 72%, #020617 100%);
-  box-shadow:
-    inset 0 1.5px 2.5px rgba(0, 0, 0, 0.85),
-    0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
 .dice-pip-red {
   background: radial-gradient(circle at 65% 65%, #fb7185 0%, #e11d48 58%, #881337 100%);
-  box-shadow:
-    inset 0 1.5px 2.5px rgba(76, 5, 25, 0.85),
-    0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
 @keyframes dice-3d-tumble-a {
   0% { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg) translate3d(0, 0, 0); }
-  25% { transform: rotateX(190deg) rotateY(140deg) rotateZ(45deg) translate3d(0, -10px, 8px); }
-  55% { transform: rotateX(390deg) rotateY(310deg) rotateZ(-35deg) translate3d(0, -4px, 0); }
-  80% { transform: rotateX(560deg) rotateY(470deg) rotateZ(20deg) translate3d(0, -7px, 4px); }
+  25% { transform: rotateX(190deg) rotateY(140deg) rotateZ(45deg) translate3d(0, -8px, 6px); }
+  55% { transform: rotateX(390deg) rotateY(310deg) rotateZ(-35deg) translate3d(0, -3px, 0); }
+  80% { transform: rotateX(560deg) rotateY(470deg) rotateZ(20deg) translate3d(0, -6px, 3px); }
   100% { transform: rotateX(720deg) rotateY(630deg) rotateZ(0deg) translate3d(0, 0, 0); }
 }
 
 @keyframes dice-3d-tumble-b {
   0% { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg) translate3d(0, 0, 0); }
-  25% { transform: rotateX(-160deg) rotateY(210deg) rotateZ(-40deg) translate3d(0, -8px, 6px); }
-  55% { transform: rotateX(-350deg) rotateY(410deg) rotateZ(30deg) translate3d(0, -11px, 10px); }
-  80% { transform: rotateX(-540deg) rotateY(580deg) rotateZ(-18deg) translate3d(0, -4px, 0); }
+  25% { transform: rotateX(-160deg) rotateY(210deg) rotateZ(-40deg) translate3d(0, -7px, 5px); }
+  55% { transform: rotateX(-350deg) rotateY(410deg) rotateZ(30deg) translate3d(0, -9px, 7px); }
+  80% { transform: rotateX(-540deg) rotateY(580deg) rotateZ(-18deg) translate3d(0, -3px, 0); }
   100% { transform: rotateX(-720deg) rotateY(720deg) rotateZ(0deg) translate3d(0, 0, 0); }
 }
 
+/* Chế độ Mượt: xoay 2D siêu nhẹ thuần GPU (không dùng 6 mặt preserve-3d) */
+@keyframes dice-smooth-spin-a {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  45% { transform: translate3d(0, -6px, 0) rotate(185deg) scale(1.08); }
+  100% { transform: translate3d(0, 0, 0) rotate(360deg) scale(1); }
+}
+
+@keyframes dice-smooth-spin-b {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  45% { transform: translate3d(0, -5px, 0) rotate(-185deg) scale(1.08); }
+  100% { transform: translate3d(0, 0, 0) rotate(-360deg) scale(1); }
+}
+
 .animate-dice-3d-a {
-  animation: dice-3d-tumble-a 0.52s linear infinite;
+  animation: dice-3d-tumble-a 0.48s linear infinite;
 }
 
 .animate-dice-3d-b {
-  animation: dice-3d-tumble-b 0.56s linear infinite;
+  animation: dice-3d-tumble-b 0.52s linear infinite;
+}
+
+.animate-dice-smooth-a {
+  will-change: transform;
+  animation: dice-smooth-spin-a 0.38s cubic-bezier(0.25, 0.8, 0.4, 1) infinite;
+}
+
+.animate-dice-smooth-b {
+  will-change: transform;
+  animation: dice-smooth-spin-b 0.42s cubic-bezier(0.25, 0.8, 0.4, 1) infinite;
+}
+
+/* ============================================================================
+   CHẾ ĐỘ MƯỢT (GIẢM HIỆU ỨNG): Tắt toàn bộ backdrop-blur, giảm shadow nặng
+   cho điện thoại yếu và máy tính cấu hình thấp đạt 60fps ổn định
+   ============================================================================ */
+html[data-smooth-mode='true'] .glass-panel,
+html[data-smooth-mode='true'] [class*='backdrop-blur'] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-smooth-mode='true'] .board-modern-shell {
+  box-shadow: 0 8px 20px rgba(2, 6, 23, 0.65) !important;
+}
+
+html[data-smooth-mode='true'] .animate-token-ripple {
+  display: none !important;
+}
+
+html[data-smooth-mode='true'] .animate-card-flip-in,
+html[data-smooth-mode='true'] .animate-card-reveal,
+html[data-smooth-mode='true'] .animate-sheet-up {
+  animation-duration: 0.12s !important;
 }
 
 @keyframes card-reveal {

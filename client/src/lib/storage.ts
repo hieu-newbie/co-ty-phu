@@ -24,6 +24,7 @@ const KEYS = {
   TAB_SESSION: 'ctp_tab_session',
   HOST_SNAPSHOT: 'ctp_host_room_snapshot',
   BOARD_VIEW_MODE: 'ctp_board_view_mode',
+  SMOOTH_MODE: 'ctp_smooth_mode',
 } as const;
 
 const CHANNEL_NAME = 'co-ty-phu-session-sync';
@@ -60,6 +61,22 @@ export function loadBoardViewMode(): BoardViewMode {
 export function saveBoardViewMode(mode: BoardViewMode): void {
   try {
     localStorage.setItem(KEYS.BOARD_VIEW_MODE, mode);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadSmoothMode(): boolean {
+  try {
+    return localStorage.getItem(KEYS.SMOOTH_MODE) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveSmoothMode(enabled: boolean): void {
+  try {
+    localStorage.setItem(KEYS.SMOOTH_MODE, enabled ? '1' : '0');
   } catch {
     // Ignore storage errors
   }
@@ -112,13 +129,120 @@ export function loadLocalSession(): StoredSession | null {
   }
 }
 
-export function saveHostRoomSnapshot(room: GameRoom): void {
+let pendingSnapshotRoom: GameRoom | null = null;
+let snapshotDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+let snapshotIdleHandle: number | null = null;
+let unloadFlushBound = false;
+
+function writeHostSnapshotNow(room: GameRoom): void {
   try {
     const serialized = JSON.stringify(room);
     sessionStorage.setItem(KEYS.HOST_SNAPSHOT, serialized);
     localStorage.setItem(KEYS.HOST_SNAPSHOT, serialized);
   } catch {
     // Ignore storage errors
+  }
+}
+
+export function saveHostRoomSnapshot(room: GameRoom): void {
+  cancelScheduledHostRoomSnapshot();
+  writeHostSnapshotNow(room);
+}
+
+/**
+ * Lưu snapshot phòng Host bằng debounce (mặc định 500ms) + requestIdleCallback
+ * để không bao giờ chặn luồng chính (JSON.stringify + localStorage) lúc đang bấm Tung Xúc Xắc / chạy animation.
+ */
+export function scheduleHostRoomSnapshot(
+  room: GameRoom,
+  debounceMs = 500
+): void {
+  pendingSnapshotRoom = room;
+
+  if (!unloadFlushBound && typeof window !== 'undefined') {
+    unloadFlushBound = true;
+    window.addEventListener('pagehide', flushHostRoomSnapshot);
+    window.addEventListener('beforeunload', flushHostRoomSnapshot);
+  }
+
+  if (snapshotDebounceTimer !== null) {
+    clearTimeout(snapshotDebounceTimer);
+  }
+  if (
+    snapshotIdleHandle !== null &&
+    typeof window !== 'undefined' &&
+    'cancelIdleCallback' in window
+  ) {
+    (
+      window as Window & { cancelIdleCallback: (id: number) => void }
+    ).cancelIdleCallback(snapshotIdleHandle);
+    snapshotIdleHandle = null;
+  }
+
+  snapshotDebounceTimer = setTimeout(() => {
+    snapshotDebounceTimer = null;
+    const toSave = pendingSnapshotRoom;
+    if (!toSave) return;
+
+    const commit = () => {
+      snapshotIdleHandle = null;
+      const latest = pendingSnapshotRoom;
+      pendingSnapshotRoom = null;
+      if (latest) writeHostSnapshotNow(latest);
+    };
+
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      snapshotIdleHandle = (
+        window as Window & {
+          requestIdleCallback: (
+            cb: () => void,
+            opts?: { timeout: number }
+          ) => number;
+        }
+      ).requestIdleCallback(commit, { timeout: 600 });
+    } else {
+      commit();
+    }
+  }, debounceMs);
+}
+
+export function flushHostRoomSnapshot(): void {
+  if (snapshotDebounceTimer !== null) {
+    clearTimeout(snapshotDebounceTimer);
+    snapshotDebounceTimer = null;
+  }
+  if (
+    snapshotIdleHandle !== null &&
+    typeof window !== 'undefined' &&
+    'cancelIdleCallback' in window
+  ) {
+    (
+      window as Window & { cancelIdleCallback: (id: number) => void }
+    ).cancelIdleCallback(snapshotIdleHandle);
+    snapshotIdleHandle = null;
+  }
+  if (pendingSnapshotRoom) {
+    const latest = pendingSnapshotRoom;
+    pendingSnapshotRoom = null;
+    writeHostSnapshotNow(latest);
+  }
+}
+
+export function cancelScheduledHostRoomSnapshot(): void {
+  pendingSnapshotRoom = null;
+  if (snapshotDebounceTimer !== null) {
+    clearTimeout(snapshotDebounceTimer);
+    snapshotDebounceTimer = null;
+  }
+  if (
+    snapshotIdleHandle !== null &&
+    typeof window !== 'undefined' &&
+    'cancelIdleCallback' in window
+  ) {
+    (
+      window as Window & { cancelIdleCallback: (id: number) => void }
+    ).cancelIdleCallback(snapshotIdleHandle);
+    snapshotIdleHandle = null;
   }
 }
 
@@ -143,6 +267,7 @@ export function loadHostRoomSnapshot(expectedCode: string): GameRoom | null {
 }
 
 export function clearHostRoomSnapshot(): void {
+  cancelScheduledHostRoomSnapshot();
   try {
     sessionStorage.removeItem(KEYS.HOST_SNAPSHOT);
     localStorage.removeItem(KEYS.HOST_SNAPSHOT);

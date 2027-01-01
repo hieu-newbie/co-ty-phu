@@ -24,6 +24,7 @@ import {
   loadHostRoomSnapshot,
   loadLocalSession,
   loadProfile,
+  loadSmoothMode,
   loadTabSession,
   saveProfile,
   saveSession,
@@ -43,12 +44,19 @@ function readInitialRoomCodeFromUrl(): string {
 }
 
 export function App() {
-  const initialProfile = loadProfile();
+  const [initialProfile] = useState(loadProfile);
 
   const [playerName, setPlayerName] = useState(initialProfile.playerName);
   const [tokenId, setTokenId] = useState<PlayerTokenId>(initialProfile.tokenId);
   const [ruleMode, setRuleMode] = useState<RuleMode>('VN');
   const [initialRoomCode] = useState(readInitialRoomCodeFromUrl);
+
+  // Đồng bộ Chế độ Mượt đã lưu ngay khi khởi động trang (áp dụng cho cả sảnh chờ & bàn cờ)
+  useEffect(() => {
+    if (loadSmoothMode()) {
+      document.documentElement.dataset.smoothMode = 'true';
+    }
+  }, []);
 
   // Kiến trúc Client-only Supabase Realtime: luôn sẵn sàng tạo/vào phòng ngay lập tức
   const [isConnected, setIsConnected] = useState(true);

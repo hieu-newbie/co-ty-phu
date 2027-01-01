@@ -22,7 +22,11 @@ import type {
 import { BotController } from '../engine/botController';
 import { randomUUID } from '../engine/random';
 import { HostRoomManager, generateRoomPin } from '../engine/roomManager';
-import { clearHostRoomSnapshot, saveHostRoomSnapshot } from './storage';
+import {
+  cancelScheduledHostRoomSnapshot,
+  clearHostRoomSnapshot,
+  scheduleHostRoomSnapshot,
+} from './storage';
 import { getSupabaseClient } from './supabaseClient';
 
 const HOST_LOCAL_SENDER_KEY = 'host-local';
@@ -153,6 +157,8 @@ export class SupabaseRealtimeGameClient {
   // Hàng đợi tuần tự hóa đóng/mở kênh Supabase + bộ đếm opId chống race condition khi F5 / StrictMode
   private opSeq = 0;
   private channelLifecycleTail: Promise<void> = Promise.resolve();
+  private pendingNetworkSyncRoom: GameRoom | null = null;
+  private networkSyncScheduled = false;
 
   constructor() {
     this.botController = new BotController(this.roomManager.gameEngine);
@@ -330,6 +336,10 @@ export class SupabaseRealtimeGameClient {
     this.channel = null;
 
     if (this.mode === 'host') {
+      this.pendingNetworkSyncRoom = null;
+      this.networkSyncScheduled = false;
+      cancelScheduledHostRoomSnapshot();
+
       if (notifyGuestsClosed && ch) {
         this.channelLifecycleTail = this.channelLifecycleTail
           .catch(() => undefined)
@@ -489,7 +499,7 @@ export class SupabaseRealtimeGameClient {
     try {
       channel = supabase.channel(channelName, {
         config: {
-          broadcast: { self: false, ack: true },
+          broadcast: { self: false, ack: false },
           presence: { key: hostPlayerId },
         },
       });
@@ -626,12 +636,36 @@ export class SupabaseRealtimeGameClient {
     return { ok: true, channel };
   }
 
+  private hasRemoteHumanGuests(room: GameRoom): boolean {
+    return room.players.some((p) => !p.isHost && !p.isBot);
+  }
+
+  /** Gom gói `state_sync` trong cùng microtask để tránh bắn nhiều gói tin dồn dập khi cập nhật liên tiếp */
+  private scheduleNetworkStateSync(snapshot: GameRoom): void {
+    if (!this.channel || !this.hasRemoteHumanGuests(snapshot)) return;
+    this.pendingNetworkSyncRoom = snapshot;
+    if (this.networkSyncScheduled) return;
+    this.networkSyncScheduled = true;
+    queueMicrotask(() => {
+      this.networkSyncScheduled = false;
+      const latest = this.pendingNetworkSyncRoom;
+      this.pendingNetworkSyncRoom = null;
+      if (!latest || this.mode !== 'host' || !this.channel) return;
+      void this.sendBroadcast(this.channel, 'state_sync', { room: latest });
+    });
+  }
+
   private broadcastRoomFromHost = (room: GameRoom): void => {
     this.roomManager.bumpStateVersion(room);
     const snapshot = cloneRoom(room);
-    saveHostRoomSnapshot(snapshot);
+    const isMovingPhase = room.gameState?.turnPhase === 'MOVING';
 
-    void this.sendBroadcast(this.channel, 'state_sync', { room: snapshot });
+    // Không ghi localStorage và không bắn broadcast trung gian lúc đang quay/di chuyển;
+    // đợi chốt kết quả lượt rồi mới lưu debounce 500ms và gửi 1 gói state_sync gọn nhẹ.
+    if (!isMovingPhase) {
+      scheduleHostRoomSnapshot(snapshot, 500);
+      this.scheduleNetworkStateSync(snapshot);
+    }
 
     this.listeners?.onRoomUpdated(snapshot);
     this.botController.scheduleNextAction(room, this.broadcastRoomFromHost);
@@ -645,9 +679,12 @@ export class SupabaseRealtimeGameClient {
   private broadcastGameStartedFromHost(room: GameRoom): void {
     this.roomManager.bumpStateVersion(room);
     const snapshot = cloneRoom(room);
-    saveHostRoomSnapshot(snapshot);
-    void this.sendBroadcast(this.channel, 'game_started', { room: snapshot });
+    scheduleHostRoomSnapshot(snapshot, 500);
+    if (this.channel && this.hasRemoteHumanGuests(snapshot)) {
+      void this.sendBroadcast(this.channel, 'game_started', { room: snapshot });
+    }
     this.listeners?.onGameStarted(snapshot);
+    this.botController.scheduleNextAction(room, this.broadcastRoomFromHost);
   }
 
   public async createRoom(
@@ -733,7 +770,7 @@ export class SupabaseRealtimeGameClient {
 
     this.channel = openedChannel;
     const snapshot = cloneRoom(createdResponse.room);
-    saveHostRoomSnapshot(snapshot);
+    scheduleHostRoomSnapshot(snapshot, 300);
     this.listeners?.onConnectionChange(true);
 
     return {
@@ -811,7 +848,7 @@ export class SupabaseRealtimeGameClient {
     }
 
     const snapshot = cloneRoom(restored);
-    saveHostRoomSnapshot(snapshot);
+    scheduleHostRoomSnapshot(snapshot, 300);
     this.listeners?.onConnectionChange(true);
 
     return {
@@ -889,7 +926,7 @@ export class SupabaseRealtimeGameClient {
     try {
       channel = supabase.channel(channelName, {
         config: {
-          broadcast: { self: false, ack: true },
+          broadcast: { self: false, ack: false },
           presence: { key: presenceKey },
         },
       });
@@ -1444,7 +1481,7 @@ export class SupabaseRealtimeGameClient {
         if (response.ok && message) {
           this.broadcastChatFromHost(message);
           const room = this.roomManager.getRoom(p?.roomCode ?? '');
-          if (room) saveHostRoomSnapshot(cloneRoom(room));
+          if (room) scheduleHostRoomSnapshot(room, 600);
         }
         return response;
       }
@@ -1483,7 +1520,6 @@ export class SupabaseRealtimeGameClient {
           p?.playerId ?? ''
         );
         if (response.ok && room) {
-          this.broadcastRoomFromHost(room);
           if (systemMessage) this.broadcastChatFromHost(systemMessage);
           this.broadcastGameStartedFromHost(room);
         }
