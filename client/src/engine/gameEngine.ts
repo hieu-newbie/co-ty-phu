@@ -141,13 +141,14 @@ export class GameEngine {
       logs: [],
     };
 
+    const startingMoney = room.startingMoney ?? GAME_CONFIG.STARTING_MONEY;
     const modeHint = isFastMode
       ? ` Chế độ Chơi nhanh (${GAME_CONFIG.FAST_MODE_MAX_ROUNDS} vòng hoặc 15 phút).`
       : '';
     this.pushLog(
       state,
       'system',
-      `Ván đấu bắt đầu! Mỗi người nhận ${GAME_CONFIG.STARTING_MONEY.toLocaleString('vi-VN')} triệu tiền vốn.${modeHint}`
+      `Ván đấu bắt đầu! Mỗi người nhận ${startingMoney.toLocaleString('vi-VN')} triệu tiền vốn.${modeHint}`
     );
     if (firstPlayer) {
       this.pushLog(

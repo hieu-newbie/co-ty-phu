@@ -8,6 +8,7 @@ import type {
   PlayerTokenId,
   RuleMode,
   SimpleActionResponse,
+  StartingMoneyOption,
   TurnTimeLimitSec,
 } from '@shared/types';
 import { GameBoard, type GameActions } from './components/GameBoard';
@@ -261,14 +262,18 @@ export function App() {
           return;
         }
 
-        // Guest F5 -> kết nối lại kênh room:<PIN> trên Supabase Realtime
+        // Guest / Spectator F5 -> kết nối lại kênh room:<PIN> trên Supabase Realtime
         const res = await realtimeClient.reconnectGuest({
           roomCode: candidate.roomCode,
           playerId: candidate.playerId,
         });
         if (!cancelled) {
           if (res.ok) {
-            setActiveRoomSession(res.room, res.playerId, 'guest');
+            setActiveRoomSession(
+              res.room,
+              res.playerId,
+              res.isSpectator ? 'spectator' : 'guest'
+            );
             if (res.notice) showToast(res.notice);
           } else {
             clearSession(candidate);
@@ -334,7 +339,7 @@ export function App() {
     }
   };
 
-  const handleJoinRoom = async (rawRoomCode: string) => {
+  const handleJoinRoom = async (rawRoomCode: string, asSpectator = false) => {
     const trimmedName = playerName.trim();
     if (trimmedName.length < 2) {
       setErrorMessage('Vui lòng nhập tên hiển thị từ 2 đến 20 ký tự.');
@@ -353,7 +358,11 @@ export function App() {
     activeSessionRef.current = null;
 
     setIsSubmitting(true);
-    setSubmitStatusText(`Đang tham gia phòng ${normalizedCode}...`);
+    setSubmitStatusText(
+      asSpectator
+        ? `Đang vào xem phòng ${normalizedCode}...`
+        : `Đang tham gia phòng ${normalizedCode}...`
+    );
     setErrorMessage(null);
     saveProfile({ playerName: trimmedName, tokenId });
 
@@ -362,6 +371,7 @@ export function App() {
         roomCode: normalizedCode,
         playerName: trimmedName,
         tokenId,
+        asSpectator,
       },
       (attempt, maxAttempts) => {
         setSubmitStatusText(
@@ -382,8 +392,17 @@ export function App() {
         setTokenId(joinedMe.tokenId);
         saveProfile({ playerName: trimmedName, tokenId: joinedMe.tokenId });
       }
-      setActiveRoomSession(response.room, response.playerId, 'guest');
-      showToast(response.notice ?? `Đã vào phòng ${response.room.code}!`);
+      setActiveRoomSession(
+        response.room,
+        response.playerId,
+        response.isSpectator ? 'spectator' : 'guest'
+      );
+      showToast(
+        response.notice ??
+          (response.isSpectator
+            ? `Đã vào xem phòng ${response.room.code} (Khán giả)!`
+            : `Đã vào phòng ${response.room.code}!`)
+      );
     } else {
       setErrorMessage(response.message);
     }
@@ -434,6 +453,7 @@ export function App() {
   const handleUpdateRoomSettingsInLobby = (settings: {
     turnTimeLimitSec?: TurnTimeLimitSec;
     gameMode?: GameMode;
+    startingMoney?: StartingMoneyOption;
   }) => {
     if (!room || !playerId) return;
     void realtimeClient
@@ -608,6 +628,14 @@ export function App() {
     };
   }, [roomCode, playerId, handleActionResponse]);
 
+  const isSpectator = Boolean(
+    room &&
+      playerId &&
+      !room.players.some((p) => p.id === playerId) &&
+      (room.spectators?.some((s) => s.id === playerId) ||
+        activeSessionRef.current?.role === 'spectator')
+  );
+
   if (isRestoring) {
     return (
       <div className="min-h-dvh flex items-center justify-center px-4">
@@ -676,8 +704,8 @@ export function App() {
           onCreateRoom={() => {
             void handleCreateRoom();
           }}
-          onJoinRoom={(code) => {
-            void handleJoinRoom(code);
+          onJoinRoom={(code, asSpectator) => {
+            void handleJoinRoom(code, asSpectator);
           }}
           onClearError={() => setErrorMessage(null)}
           onOpenRules={openRulesModal}
@@ -686,6 +714,7 @@ export function App() {
         <LobbyScreen
           room={room}
           currentPlayerId={playerId}
+          isSpectator={isSpectator}
           isConnected={isConnected}
           isStarting={isStarting}
           errorMessage={errorMessage}
@@ -707,6 +736,7 @@ export function App() {
         <GameBoard
           room={room}
           currentPlayerId={playerId}
+          isSpectator={isSpectator}
           isConnected={isConnected}
           soundEnabled={soundEnabled}
           errorMessage={errorMessage}

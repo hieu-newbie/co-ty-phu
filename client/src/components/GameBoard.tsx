@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Coins,
   Dices,
+  Eye,
   Flag,
   Gavel,
   Gift,
@@ -102,6 +103,7 @@ export interface GameActions extends PropertyManagementCallbacks {
 interface GameBoardProps {
   room: GameRoom;
   currentPlayerId: string;
+  isSpectator?: boolean;
   isConnected: boolean;
   soundEnabled: boolean;
   errorMessage: string | null;
@@ -140,6 +142,7 @@ function getPhaseLabel(phase: TurnPhase): string {
 export function GameBoard({
   room,
   currentPlayerId,
+  isSpectator: isSpectatorProp = false,
   isConnected,
   soundEnabled,
   errorMessage,
@@ -364,16 +367,21 @@ export function GameBoard({
   const activePlayerId = game.turnOrder[game.currentTurnIndex] ?? room.players[0]?.id;
   const activePlayer = room.players.find((p) => p.id === activePlayerId) ?? null;
   const me = room.players.find((p) => p.id === currentPlayerId) ?? null;
+  const isSpectator = Boolean(isSpectatorProp || !me);
+  const spectatorCount = room.spectators?.length ?? 0;
   const isMyTurn =
+    !isSpectator &&
     room.status === 'playing' &&
     activePlayer?.id === currentPlayerId &&
     !me?.isBankrupt;
   const isDebtorMe = Boolean(
-    me &&
+    !isSpectator &&
+      me &&
       game.turnPhase === 'DEBT_RESOLUTION' &&
       game.debt?.debtorId === me.id
   );
   const canOpenTrade =
+    !isSpectator &&
     room.status === 'playing' &&
     Boolean(me && !me.isBankrupt) &&
     game.turnPhase !== 'MOVING' &&
@@ -492,6 +500,24 @@ export function GameBoard({
           </div>
           <p className="text-xs text-amber-100/85">
             Ván đấu đã hoàn tất — xem bảng tổng kết tài sản.
+          </p>
+        </div>
+      );
+    }
+
+    if (isSpectator) {
+      return (
+        <div
+          data-testid="spectator-passive-panel"
+          className="rounded-2xl bg-sky-500/15 border border-sky-400/40 px-3.5 py-2.5 text-center space-y-1 shadow-inner"
+        >
+          <div className="inline-flex items-center justify-center gap-1.5 text-xs sm:text-sm font-extrabold text-sky-200">
+            <Eye className="w-4 h-4 text-sky-400 shrink-0" />
+            <span>Đang xem (Khán giả)</span>
+          </div>
+          <p className="text-[11px] sm:text-xs text-slate-300">
+            Lượt của <strong className="text-white">{activePlayer?.name ?? '...'}</strong> •{' '}
+            {getPhaseLabel(game.turnPhase)}
           </p>
         </div>
       );
@@ -979,6 +1005,7 @@ export function GameBoard({
       isDebtorMe,
       isConnected,
       isMyTurn,
+      isSpectator,
       isIntlRule,
       me,
       activePlayer,
@@ -1166,12 +1193,30 @@ export function GameBoard({
                   {isConnected ? 'Trực tuyến' : 'Kết nối lại...'}
                 </span>
               </span>
+              {spectatorCount > 0 && !isSpectator && (
+                <span
+                  data-testid="topbar-spectator-count"
+                  title={`${spectatorCount} khán giả đang theo dõi ván đấu`}
+                  className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-400/30 shrink-0 whitespace-nowrap"
+                >
+                  <Eye className="w-3 h-3 shrink-0" />
+                  <span>{spectatorCount}</span>
+                </span>
+              )}
               <span className="hidden 2xl:inline text-[11px] text-slate-400 truncate">
                 • Bấm từng ô đất để xem Sổ Đỏ
               </span>
             </div>
 
-            {me && (
+            {isSpectator ? (
+              <div
+                data-testid="spectator-mode-badge"
+                className="inline-flex items-center gap-1 text-[10.5px] sm:text-xs font-extrabold text-sky-200 px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/45 shrink-0 whitespace-nowrap"
+              >
+                <Eye className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                <span>Đang xem (Khán giả)</span>
+              </div>
+            ) : me ? (
               <div
                 data-testid="topbar-mobile-wallet"
                 className="relative inline-flex items-center gap-1 text-[10.5px] sm:text-xs font-bold text-emerald-300 font-mono-pin px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/25 shrink-0 whitespace-nowrap"
@@ -1199,7 +1244,7 @@ export function GameBoard({
                   );
                 })()}
               </div>
-            )}
+            ) : null}
           </div>
 
           {/* Hàng 1 phải (<1024px) / Cuối thanh (Desktop): Cụm nút 2D/3D, Luật chơi, Âm thanh, Rời phòng */}
@@ -1412,11 +1457,13 @@ export function GameBoard({
                 </div>
               </div>
               {renderActionPanel(true)}
-              <EmoteQuickBar
-                disabled={!isConnected}
-                compact
-                onSendEmote={onSendEmote}
-              />
+              {!isSpectator && (
+                <EmoteQuickBar
+                  disabled={!isConnected}
+                  compact
+                  onSendEmote={onSendEmote}
+                />
+              )}
 
               {latestLog && (
                 <button
@@ -1600,11 +1647,13 @@ export function GameBoard({
               onSkipDisconnectedTurn={actions.onSkipDisconnectedTurn}
             />
 
-            {/* Thanh thả Emote nhanh đồng bộ Realtime (bong bóng 3 giây trên avatar) */}
-            <EmoteQuickBar
-              disabled={!isConnected}
-              onSendEmote={onSendEmote}
-            />
+            {/* Thanh thả Emote nhanh đồng bộ Realtime (ẩn với Khán giả) */}
+            {!isSpectator && (
+              <EmoteQuickBar
+                disabled={!isConnected}
+                onSendEmote={onSendEmote}
+              />
+            )}
 
             {/* Khung dưới dạng 2 Tab: Chat | Nhật ký */}
             <div className="flex-[0.9] min-h-[220px] min-w-0 bg-slate-900/90 rounded-2xl shadow-xl border border-white/10 flex flex-col overflow-hidden">
@@ -1683,7 +1732,11 @@ export function GameBoard({
         aria-label="Điều hướng chính trên điện thoại"
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#090E1A]/95 backdrop-blur-xl border-t border-white/10 px-2 pt-1.5 pb-safe shadow-2xl"
       >
-        <div className="grid grid-cols-4 gap-1 max-w-lg mx-auto">
+        <div
+          className={`grid ${
+            isSpectator ? 'grid-cols-3' : 'grid-cols-4'
+          } gap-1 max-w-lg mx-auto`}
+        >
           <button
             type="button"
             data-testid="nav-tab-board"
@@ -1698,32 +1751,34 @@ export function GameBoard({
             <span>Bàn cờ</span>
           </button>
 
-          <button
-            type="button"
-            data-testid="nav-tab-assets"
-            onClick={() => setMobileNav('assets')}
-            className={`relative min-h-[52px] rounded-2xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition cursor-pointer ${
-              mobileNav === 'assets'
-                ? 'bg-gradient-to-b from-emerald-500 to-teal-600 text-white shadow-lg shadow-emerald-950/60'
-                : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
-            }`}
-          >
-            <Building2 className="w-5 h-5" />
-            <span>Tài sản</span>
-            {isDebtorMe ? (
-              <span className="absolute top-1.5 right-3 w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
-            ) : myOwnedCount > 0 ? (
-              <span
-                className={`absolute top-1 right-2.5 text-[9px] font-extrabold px-1.5 rounded-full ${
-                  mobileNav === 'assets'
-                    ? 'bg-slate-950/80 text-white'
-                    : 'bg-emerald-500 text-slate-950'
-                }`}
-              >
-                {myOwnedCount}
-              </span>
-            ) : null}
-          </button>
+          {!isSpectator && (
+            <button
+              type="button"
+              data-testid="nav-tab-assets"
+              onClick={() => setMobileNav('assets')}
+              className={`relative min-h-[52px] rounded-2xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition cursor-pointer ${
+                mobileNav === 'assets'
+                  ? 'bg-gradient-to-b from-emerald-500 to-teal-600 text-white shadow-lg shadow-emerald-950/60'
+                  : 'text-slate-400 hover:bg-white/5 hover:text-slate-200'
+              }`}
+            >
+              <Building2 className="w-5 h-5" />
+              <span>Tài sản</span>
+              {isDebtorMe ? (
+                <span className="absolute top-1.5 right-3 w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
+              ) : myOwnedCount > 0 ? (
+                <span
+                  className={`absolute top-1 right-2.5 text-[9px] font-extrabold px-1.5 rounded-full ${
+                    mobileNav === 'assets'
+                      ? 'bg-slate-950/80 text-white'
+                      : 'bg-emerald-500 text-slate-950'
+                  }`}
+                >
+                  {myOwnedCount}
+                </span>
+              ) : null}
+            </button>
+          )}
 
           <button
             type="button"
@@ -1736,7 +1791,7 @@ export function GameBoard({
             }`}
           >
             <Handshake className="w-5 h-5" />
-            <span>Giao dịch</span>
+            <span>{isSpectator ? 'Người chơi' : 'Giao dịch'}</span>
           </button>
 
           <button

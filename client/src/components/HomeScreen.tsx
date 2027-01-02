@@ -3,6 +3,7 @@ import {
   AlertCircle,
   BookOpen,
   Check,
+  Eye,
   Gavel,
   KeyRound,
   PlusCircle,
@@ -33,7 +34,7 @@ interface HomeScreenProps {
   onTokenChange: (tokenId: PlayerTokenId) => void;
   onRuleModeChange: (ruleMode: RuleMode) => void;
   onCreateRoom: () => void;
-  onJoinRoom: (roomCode: string) => void;
+  onJoinRoom: (roomCode: string, asSpectator?: boolean) => void;
   onClearError: () => void;
   onOpenRules: () => void;
 }
@@ -488,20 +489,34 @@ export function HomeScreen({
                         className="w-full font-mono-pin tracking-[0.35em] text-center uppercase text-2xl font-extrabold rounded-xl border-2 border-white/15 bg-slate-950/80 px-4 py-3.5 text-white placeholder:tracking-normal placeholder:font-sans placeholder:text-base placeholder:font-normal placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 transition"
                       />
                       <p className="mt-1.5 text-xs text-slate-400 text-center">
-                        Nhập hoặc dán mã PIN 6 ký tự (hoặc link mời) từ chủ phòng
+                        Nếu ván đấu đã bắt đầu, nhập mã PIN sẽ tự vào ở chế độ Khán giả
                       </p>
                     </div>
 
-                    <button
-                      type="submit"
-                      disabled={isSubmitting || roomCode.length < 6}
-                      className="w-full min-h-[48px] py-3.5 px-5 rounded-xl font-extrabold text-base text-white bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed shadow-lg shadow-emerald-950/50 transition flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <Users className="w-5 h-5" />
-                      {isSubmitting
-                        ? (submitStatusText ?? 'Đang kết nối tới chủ phòng...')
-                        : 'Tham gia phòng'}
-                    </button>
+                    <div className="space-y-2">
+                      <button
+                        type="submit"
+                        data-testid="join-room-btn"
+                        disabled={isSubmitting || roomCode.length < 6}
+                        className="w-full min-h-[48px] py-3.5 px-5 rounded-xl font-extrabold text-base text-white bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed shadow-lg shadow-emerald-950/50 transition flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <Users className="w-5 h-5" />
+                        {isSubmitting
+                          ? (submitStatusText ?? 'Đang kết nối tới chủ phòng...')
+                          : 'Tham gia phòng'}
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid="spectate-room-btn"
+                        disabled={isSubmitting || roomCode.length < 6}
+                        onClick={() => onJoinRoom(roomCode, true)}
+                        className="w-full min-h-[44px] py-2.5 px-4 rounded-xl font-bold text-sm text-sky-200 bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <Eye className="w-4 h-4 shrink-0" />
+                        <span>Vào xem (Khán giả)</span>
+                      </button>
+                    </div>
                   </form>
                 )}
               </div>

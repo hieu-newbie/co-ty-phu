@@ -500,8 +500,8 @@ export const PlayersPanel = memo(function PlayersPanel({
                   </div>
                 )}
 
-              {/* Nút mời giao dịch nhanh cho từng đối thủ trên mobile */}
-              {showQuickTradePerPlayer && !isMe && !player.isBankrupt && (
+              {/* Nút mời giao dịch nhanh cho từng đối thủ trên mobile (ẩn với Khán giả) */}
+              {showQuickTradePerPlayer && me && !isMe && !player.isBankrupt && (
                 <div className="mt-2.5 pt-2 border-t border-white/10">
                   <button
                     type="button"

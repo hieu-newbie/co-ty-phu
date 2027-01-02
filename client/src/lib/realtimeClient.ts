@@ -102,7 +102,7 @@ type HostMigratedPayload = {
 
 type PresenceMeta = {
   playerId: string;
-  role: 'host' | 'guest';
+  role: 'host' | 'guest' | 'spectator';
   hostEpoch?: number;
   name?: string;
   onlineAt: number;
@@ -178,6 +178,7 @@ export class SupabaseRealtimeGameClient {
   private currentRoomCode: string | null = null;
   private currentPlayerId: string | null = null;
   private guestSenderKey: string | null = null;
+  private isCurrentSpectator = false;
   private lastSyncedRoom: GameRoom | null = null;
   private currentHostEpoch = 1;
   private lastAppliedStateVersion = 0;
@@ -405,6 +406,7 @@ export class SupabaseRealtimeGameClient {
     this.currentRoomCode = null;
     this.currentPlayerId = null;
     this.guestSenderKey = null;
+    this.isCurrentSpectator = false;
     this.lastSyncedRoom = null;
     this.currentHostEpoch = 1;
     this.lastAppliedStateVersion = 0;
@@ -945,7 +947,10 @@ export class SupabaseRealtimeGameClient {
   }
 
   private hasRemoteHumanGuests(room: GameRoom): boolean {
-    return room.players.some((p) => !p.isHost && !p.isBot);
+    return (
+      room.players.some((p) => !p.isHost && !p.isBot) ||
+      (room.spectators?.length ?? 0) > 0
+    );
   }
 
   /** Gom gói `state_sync` trong cùng microtask để tránh bắn nhiều gói tin dồn dập khi cập nhật liên tiếp */
@@ -1304,7 +1309,8 @@ export class SupabaseRealtimeGameClient {
       this.intentionalClose ||
       this.mode !== 'guest' ||
       this.channel !== channel ||
-      !this.currentPlayerId
+      !this.currentPlayerId ||
+      this.isCurrentSpectator
     ) {
       return;
     }
@@ -1375,6 +1381,22 @@ export class SupabaseRealtimeGameClient {
       this.listeners?.onConnectionChange(true);
     } else if (!this.hostAbsentTimer && !this.hostFailoverTimer) {
       this.listeners?.onConnectionChange(false);
+      if (this.isCurrentSpectator) {
+        // Khán giả không tự nâng quyền Host: đợi người chơi thật tự chuyển Host hoặc đóng nếu quá 18s không còn Host
+        this.hostAbsentTimer = setTimeout(() => {
+          this.hostAbsentTimer = null;
+          if (this.mode !== 'guest' || this.channel !== channel) return;
+          if (this.hasActiveHostInPresence(channel)) {
+            this.listeners?.onConnectionChange(true);
+            return;
+          }
+          this.teardown(false);
+          this.listeners?.onRoomClosed(
+            'Chủ phòng đã thoát hoặc không còn người chơi trong phòng [ERR_HOST_DISCONNECTED].'
+          );
+        }, HOST_MIGRATION_TIMEOUT_MS + 8_000);
+        return;
+      }
       // Phát hiện Host ngắt kết nối quá 10 giây qua Presence -> tự động chuyển quyền Host kế tiếp
       this.hostAbsentTimer = setTimeout(() => {
         this.hostAbsentTimer = null;
@@ -1642,16 +1664,20 @@ export class SupabaseRealtimeGameClient {
     this.currentRoomCode = response.room.code;
     this.currentPlayerId = response.playerId;
     this.guestSenderKey = response.playerId;
+    this.isCurrentSpectator = Boolean(response.isSpectator);
     this.currentHostEpoch = response.room.hostEpoch ?? 1;
     this.lastAppliedStateVersion = response.room.stateVersion ?? 0;
     this.lastSyncedRoom = cloneRoom(response.room);
 
-    // Nếu Host gán lại ID (ví dụ retry khớp người cũ) -> cập nhật Presence payload ngay
-    if (response.playerId !== guestPlayerId && this.channel) {
+    // Cập nhật Presence nếu Host gán lại ID hoặc chuyển sang vai trò Khán giả (`spectator`)
+    if (
+      (response.playerId !== guestPlayerId || this.isCurrentSpectator) &&
+      this.channel
+    ) {
       try {
         await this.channel.track({
           playerId: response.playerId,
-          role: 'guest',
+          role: this.isCurrentSpectator ? 'spectator' : 'guest',
           name: trimmedName,
           onlineAt: Date.now(),
         } satisfies PresenceMeta);
@@ -1724,9 +1750,21 @@ export class SupabaseRealtimeGameClient {
     this.currentRoomCode = response.room.code;
     this.currentPlayerId = response.playerId;
     this.guestSenderKey = response.playerId;
+    this.isCurrentSpectator = Boolean(response.isSpectator);
     this.currentHostEpoch = response.room.hostEpoch ?? 1;
     this.lastAppliedStateVersion = response.room.stateVersion ?? 0;
     this.lastSyncedRoom = cloneRoom(response.room);
+    if (this.isCurrentSpectator && this.channel) {
+      try {
+        await this.channel.track({
+          playerId: response.playerId,
+          role: 'spectator',
+          onlineAt: Date.now(),
+        } satisfies PresenceMeta);
+      } catch {
+        // ignore
+      }
+    }
     this.listeners?.onConnectionChange(true);
     return response;
   }
@@ -1802,6 +1840,19 @@ export class SupabaseRealtimeGameClient {
             'Xác thực quyền người chơi thất bại (Host-authoritative validation).',
         };
       }
+
+      // Khán giả chỉ được phép chat và rời phòng — chặn tuyệt đối mọi thao tác ảnh hưởng ván đấu
+      if (
+        event !== 'room:chat' &&
+        event !== 'room:leave' &&
+        this.roomManager.isSpectator(roomCode, claimedPlayerId)
+      ) {
+        return {
+          ok: false,
+          code: 'INVALID_ACTION',
+          message: 'Bạn đang ở chế độ Khán giả (chỉ xem), không thể thao tác ván đấu.',
+        };
+      }
     }
 
     switch (event) {
@@ -1813,7 +1864,8 @@ export class SupabaseRealtimeGameClient {
           p?.playerName ?? '',
           p?.tokenId ?? 'xe-may',
           p?.clientInstanceId,
-          p?.preferredPlayerId
+          p?.preferredPlayerId,
+          Boolean(p?.asSpectator)
         );
         if (response.ok) {
           const pendingTimer = this.disconnectGraceTimers.get(response.playerId);
@@ -1898,6 +1950,7 @@ export class SupabaseRealtimeGameClient {
             ruleMode: p?.ruleMode,
             turnTimeLimitSec: p?.turnTimeLimitSec,
             gameMode: p?.gameMode,
+            startingMoney: p?.startingMoney,
           });
         if (response.ok && room) {
           this.broadcastRoomFromHost(room);

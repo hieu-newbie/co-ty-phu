@@ -300,6 +300,16 @@ export type RuleMode = 'VN' | 'INTL';
 /** Giới hạn thời gian mỗi lượt (giây): 0 = Tắt, 30s, hoặc 45s (mặc định) */
 export type TurnTimeLimitSec = 0 | 30 | 45;
 
+/** Mức vốn khởi điểm cho toàn bộ người chơi & Bot (triệu đồng): 1.000tr | 1.500tr (mặc định) | 2.000tr */
+export type StartingMoneyOption = 1000 | 1500 | 2000;
+
+/** Khán giả theo dõi trực tiếp ván đấu (không nằm trong vòng lượt) */
+export interface Spectator {
+  id: string;
+  name: string;
+  joinedAt: number;
+}
+
 /** Kiểu kết thúc ván: 'classic' = Truyền thống (còn 1 người), 'fast' = Chơi nhanh (20 vòng hoặc 15 phút) */
 export type GameMode = 'classic' | 'fast';
 
@@ -376,12 +386,16 @@ export interface GameRoom {
   turnTimeLimitSec?: TurnTimeLimitSec;
   /** Kiểu kết thúc ván ('classic' Truyền thống | 'fast' Chơi nhanh 20 vòng / 15 phút) */
   gameMode?: GameMode;
+  /** Mức vốn khởi điểm (1000 | 1500 mặc định | 2000 triệu) */
+  startingMoney?: StartingMoneyOption;
   maxPlayers: number;
   minPlayers: number;
   createdAt: number;
   /** Bộ đếm phiên bản trạng thái tăng đơn điệu từ Chủ phòng để chống lệch / gói tin cũ */
   stateVersion: number;
   players: Player[];
+  /** Danh sách khán giả đang xem trực tiếp phòng chơi */
+  spectators?: Spectator[];
   chatMessages: ChatMessage[];
   gameState: GameState | null;
 }
@@ -423,6 +437,8 @@ export interface RoomActionSuccess {
   ok: true;
   room: GameRoom;
   playerId: string;
+  /** true nếu người này vào phòng ở chế độ Khán giả (chỉ xem & chat) */
+  isSpectator?: boolean;
   notice?: string;
 }
 
@@ -444,6 +460,8 @@ export interface JoinRoomPayload {
   roomCode: string;
   playerName: string;
   tokenId: PlayerTokenId;
+  /** Chủ động vào ở chế độ Khán giả (kể cả khi phòng đang chờ hoặc đã bắt đầu) */
+  asSpectator?: boolean;
   /** ID phiên tạm của tab trình duyệt giúp việc tự thử lại (retry) room:join không tạo người chơi trùng */
   clientInstanceId?: string;
   /** ID người chơi do máy khách đề xuất để dùng trực tiếp làm Supabase Presence key */
@@ -484,6 +502,7 @@ export interface SetRoomSettingsPayload extends RoomControlPayload {
   ruleMode?: RuleMode;
   turnTimeLimitSec?: TurnTimeLimitSec;
   gameMode?: GameMode;
+  startingMoney?: StartingMoneyOption;
 }
 
 export interface SendEmotePayload extends RoomControlPayload {

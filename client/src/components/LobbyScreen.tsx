@@ -5,8 +5,10 @@ import {
   Bot,
   Check,
   Clock,
+  Coins,
   Copy,
   Crown,
+  Eye,
   Gavel,
   Link2,
   LogOut,
@@ -27,6 +29,7 @@ import type {
   GameRoom,
   PlayerTokenId,
   RuleMode,
+  StartingMoneyOption,
   TurnTimeLimitSec,
 } from '@shared/types';
 import { InstallAppButton, IosInstallBanner } from './InstallAppBanner';
@@ -37,6 +40,7 @@ import { TokenVectorIcon } from './TokenVectorIcon';
 interface LobbyScreenProps {
   room: GameRoom;
   currentPlayerId: string;
+  isSpectator?: boolean;
   isConnected: boolean;
   isStarting: boolean;
   errorMessage: string | null;
@@ -49,6 +53,7 @@ interface LobbyScreenProps {
   onUpdateRoomSettings: (settings: {
     turnTimeLimitSec?: TurnTimeLimitSec;
     gameMode?: GameMode;
+    startingMoney?: StartingMoneyOption;
   }) => void;
   onAddBot: () => void;
   onRemoveBot: (botId: string) => void;
@@ -86,6 +91,7 @@ async function copyText(text: string): Promise<boolean> {
 export function LobbyScreen({
   room,
   currentPlayerId,
+  isSpectator = false,
   isConnected,
   isStarting,
   errorMessage,
@@ -115,6 +121,13 @@ export function LobbyScreen({
       ? room.turnTimeLimitSec
       : GAME_CONFIG.DEFAULT_TURN_TIME_LIMIT_SEC;
   const currentGameMode: GameMode = room.gameMode === 'fast' ? 'fast' : 'classic';
+  const currentStartingMoney: StartingMoneyOption =
+    room.startingMoney === 1000 ||
+    room.startingMoney === 1500 ||
+    room.startingMoney === 2000
+      ? room.startingMoney
+      : GAME_CONFIG.STARTING_MONEY;
+  const spectatorCount = room.spectators?.length ?? 0;
 
   const me = room.players.find((p) => p.id === currentPlayerId);
   const host = room.players.find((p) => p.isHost);
@@ -190,6 +203,21 @@ export function LobbyScreen({
                   >
                     {room.code}
                   </span>
+                  {isSpectator && (
+                    <span
+                      data-testid="spectator-mode-badge"
+                      className="inline-flex items-center gap-1.5 text-xs font-extrabold px-2.5 py-1 rounded-xl bg-sky-500/20 text-sky-200 border border-sky-400/45"
+                    >
+                      <Eye className="w-3.5 h-3.5 shrink-0" />
+                      <span>Đang xem (Khán giả)</span>
+                    </span>
+                  )}
+                  {spectatorCount > 0 && !isSpectator && (
+                    <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-xl bg-sky-500/15 text-sky-300 border border-sky-400/30">
+                      <Eye className="w-3.5 h-3.5 shrink-0" />
+                      <span>{spectatorCount} khán giả</span>
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -468,7 +496,8 @@ export function LobbyScreen({
                 )}
               </div>
 
-              {/* Token Switcher inside Lobby */}
+              {/* Token Switcher inside Lobby (ẩn với Khán giả) */}
+              {!isSpectator && (
               <div className="mt-5 pt-4 border-t border-white/10">
                 <div className="flex items-center justify-between mb-2.5">
                   <span className="text-xs font-bold uppercase tracking-wide text-slate-400">
@@ -525,6 +554,7 @@ export function LobbyScreen({
                   })}
                 </div>
               </div>
+              )}
             </section>
 
             {/* Start Game & Rule Mode Control Card */}
@@ -742,6 +772,65 @@ export function LobbyScreen({
                       </p>
                     </button>
                   </div>
+                </div>
+              </div>
+
+              {/* Tùy chỉnh Vốn khởi điểm (1.000tr / 1.500tr mặc định / 2.000tr) */}
+              <div className="space-y-2 pb-4 border-b border-white/10">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-slate-300">
+                    <Coins className="w-3.5 h-3.5 text-emerald-400" />
+                    Vốn khởi điểm
+                  </span>
+                  <span className="text-[11px] font-mono-pin font-bold text-emerald-300">
+                    {currentStartingMoney.toLocaleString('vi-VN')}tr / người
+                  </span>
+                </div>
+                <div
+                  className="grid grid-cols-3 gap-2"
+                  role="radiogroup"
+                  aria-label="Vốn khởi điểm mỗi người chơi"
+                >
+                  {(
+                    [
+                      { value: 1000, label: '1.000tr', sub: 'Kịch tính' },
+                      { value: 1500, label: '1.500tr', sub: 'Mặc định' },
+                      { value: 2000, label: '2.000tr', sub: 'Dư dả' },
+                    ] as const
+                  ).map((opt) => {
+                    const active = currentStartingMoney === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        data-testid={`lobby-starting-money-${opt.value}`}
+                        disabled={!me?.isHost || !isConnected}
+                        onClick={() =>
+                          onUpdateRoomSettings({ startingMoney: opt.value })
+                        }
+                        className={`min-h-[44px] px-2.5 py-2 rounded-xl border transition flex flex-col items-center justify-center ${
+                          active
+                            ? 'bg-emerald-500/20 border-emerald-400/75 text-emerald-100 shadow-sm'
+                            : me?.isHost
+                              ? 'bg-slate-950/45 border-white/10 text-slate-300 hover:border-white/25'
+                              : 'bg-slate-950/35 border-white/5 text-slate-500 opacity-50'
+                        } ${me?.isHost ? 'cursor-pointer' : 'cursor-default'}`}
+                      >
+                        <span className="font-mono-pin text-xs sm:text-sm font-black leading-none">
+                          {opt.label}
+                        </span>
+                        <span
+                          className={`text-[9.5px] font-bold leading-none mt-1 ${
+                            active ? 'text-emerald-300' : 'text-slate-400'
+                          }`}
+                        >
+                          {opt.sub}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 

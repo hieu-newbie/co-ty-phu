@@ -12,6 +12,8 @@ import type {
   RoomActionResponse,
   RuleMode,
   SimpleActionResponse,
+  Spectator,
+  StartingMoneyOption,
   TurnTimeLimitSec,
 } from '@shared/types';
 import { GameEngine } from './gameEngine';
@@ -61,6 +63,13 @@ function normalizeTurnTimeLimit(sec?: number): TurnTimeLimitSec {
 function normalizeGameMode(mode?: string): GameMode {
   return mode === 'fast' ? 'fast' : 'classic';
 }
+
+function normalizeStartingMoney(amount?: number): StartingMoneyOption {
+  if (amount === 1000 || amount === 1500 || amount === 2000) return amount;
+  return GAME_CONFIG.STARTING_MONEY;
+}
+
+const MAX_SPECTATORS = 20;
 
 /**
  * Chọn ứng viên Chủ phòng mới hoàn toàn xác định (deterministic) khi Chủ phòng hiện tại
@@ -171,6 +180,12 @@ export class HostRoomManager {
     );
   }
 
+  public isSpectator(roomCode: string, userId: string): boolean {
+    const room = this.rooms.get(normalizeRoomCode(roomCode));
+    if (!room || !room.spectators) return false;
+    return room.spectators.some((s) => s.id === userId);
+  }
+
   public clearAll(): void {
     for (const code of this.rooms.keys()) {
       this.gameEngine.cancelRoomTimer(code);
@@ -187,6 +202,8 @@ export class HostRoomManager {
     cloned.ruleMode = normalizeRuleMode(cloned.ruleMode);
     cloned.turnTimeLimitSec = normalizeTurnTimeLimit(cloned.turnTimeLimitSec);
     cloned.gameMode = normalizeGameMode(cloned.gameMode);
+    cloned.startingMoney = normalizeStartingMoney(cloned.startingMoney);
+    cloned.spectators = Array.isArray(cloned.spectators) ? cloned.spectators : [];
     cloned.stateVersion =
       typeof cloned.stateVersion === 'number' && cloned.stateVersion >= 1
         ? cloned.stateVersion
@@ -234,6 +251,8 @@ export class HostRoomManager {
     cloned.ruleMode = normalizeRuleMode(cloned.ruleMode);
     cloned.turnTimeLimitSec = normalizeTurnTimeLimit(cloned.turnTimeLimitSec);
     cloned.gameMode = normalizeGameMode(cloned.gameMode);
+    cloned.startingMoney = normalizeStartingMoney(cloned.startingMoney);
+    cloned.spectators = Array.isArray(cloned.spectators) ? cloned.spectators : [];
     const oldHost =
       cloned.players.find(
         (p) => p.id === cloned.hostId || p.isHost
@@ -410,11 +429,13 @@ export class HostRoomManager {
       ruleMode: safeRuleMode,
       turnTimeLimitSec: GAME_CONFIG.DEFAULT_TURN_TIME_LIMIT_SEC,
       gameMode: 'classic',
+      startingMoney: GAME_CONFIG.STARTING_MONEY,
       maxPlayers: GAME_CONFIG.MAX_PLAYERS,
       minPlayers: GAME_CONFIG.MIN_PLAYERS,
       createdAt: now,
       stateVersion: 1,
       players: [hostPlayer],
+      spectators: [],
       chatMessages: [],
       gameState: null,
     };
@@ -446,7 +467,8 @@ export class HostRoomManager {
     rawName: string,
     preferredTokenId: PlayerTokenId,
     clientInstanceId?: string,
-    preferredPlayerId?: string
+    preferredPlayerId?: string,
+    asSpectator = false
   ): { response: RoomActionResponse; systemMessage?: ChatMessage } {
     const name = normalizePlayerName(rawName);
     if (name.length < 2 || name.length > 20) {
@@ -481,7 +503,11 @@ export class HostRoomManager {
       };
     }
 
-    // Chống tạo người chơi trùng nếu cùng 1 máy/tab tự retry room:join sau khi rớt mạng tạm
+    if (!Array.isArray(room.spectators)) {
+      room.spectators = [];
+    }
+
+    // Chống tạo người chơi / khán giả trùng nếu cùng 1 máy/tab tự retry room:join
     if (clientInstanceId) {
       const existingBinding = this.clientInstanceBindings.get(clientInstanceId);
       if (existingBinding && existingBinding.roomCode === room.code) {
@@ -496,21 +522,84 @@ export class HostRoomManager {
               ok: true,
               room,
               playerId: existingPlayer.id,
+              isSpectator: false,
               notice: 'Đã đồng bộ kết nối vào phòng!',
+            },
+          };
+        }
+        const existingSpectator = room.spectators.find(
+          (s) => s.id === existingBinding.playerId
+        );
+        if (existingSpectator) {
+          this.bindPeer(peerId, room.code, existingSpectator.id);
+          return {
+            response: {
+              ok: true,
+              room,
+              playerId: existingSpectator.id,
+              isSpectator: true,
+              notice: 'Đã kết nối lại ở chế độ Khán giả!',
             },
           };
         }
       }
     }
 
-    if (room.status !== 'waiting') {
+    // Chế độ Khán giả: khi ván đấu đã bắt đầu (playing/finished) hoặc người chơi chủ động bấm "Vào xem"
+    if (room.status !== 'waiting' || asSpectator) {
+      if (room.spectators.length >= MAX_SPECTATORS) {
+        return {
+          response: {
+            ok: false,
+            code: 'ROOM_FULL',
+            message: `Phòng đã đạt giới hạn tối đa ${MAX_SPECTATORS} khán giả [ERR_SPECTATORS_FULL].`,
+          },
+        };
+      }
+
+      const trimmedPreferredId = preferredPlayerId?.trim();
+      const canUsePreferredId = Boolean(
+        trimmedPreferredId &&
+          trimmedPreferredId.length >= 8 &&
+          trimmedPreferredId.length <= 64 &&
+          !trimmedPreferredId.startsWith('bot-') &&
+          !room.players.some((p) => p.id === trimmedPreferredId) &&
+          !room.spectators.some((s) => s.id === trimmedPreferredId)
+      );
+      const spectatorId = canUsePreferredId ? trimmedPreferredId! : randomUUID();
+
+      const spectator: Spectator = {
+        id: spectatorId,
+        name,
+        joinedAt: Date.now(),
+      };
+      room.spectators.push(spectator);
+      this.bindPeer(peerId, room.code, spectatorId);
+      if (clientInstanceId) {
+        this.clientInstanceBindings.set(clientInstanceId, {
+          roomCode: room.code,
+          playerId: spectatorId,
+        });
+      }
+
+      const systemMessage = this.createSystemMessage(
+        room.code,
+        `👁️ ${name} đã vào xem trực tiếp (Khán giả).`
+      );
+      this.appendChatMessage(room, systemMessage);
+
       return {
         response: {
-          ok: false,
-          code: 'GAME_ALREADY_STARTED',
-          message:
-            'Ván đấu đã bắt đầu, không thể tham gia thêm người chơi [ERR_GAME_STARTED].',
+          ok: true,
+          room,
+          playerId: spectatorId,
+          isSpectator: true,
+          notice:
+            room.status !== 'waiting'
+              ? 'Ván đấu đang diễn ra — bạn đã vào phòng ở chế độ Khán giả!'
+              : 'Bạn đã vào phòng ở chế độ Khán giả (chỉ xem & chat).',
         },
+        systemMessage,
       };
     }
 
@@ -550,7 +639,7 @@ export class HostRoomManager {
       isBot: false,
       isConnected: true,
       joinedAt: Date.now(),
-      money: GAME_CONFIG.STARTING_MONEY,
+      money: normalizeStartingMoney(room.startingMoney),
       position: 0,
       inJail: false,
       jailTurns: 0,
@@ -605,6 +694,19 @@ export class HostRoomManager {
 
     const player = room.players.find((p) => p.id === playerId);
     if (!player) {
+      const spectator = room.spectators?.find((s) => s.id === playerId);
+      if (spectator) {
+        this.bindPeer(peerId, room.code, spectator.id);
+        return {
+          response: {
+            ok: true,
+            room,
+            playerId: spectator.id,
+            isSpectator: true,
+            notice: 'Đã khôi phục kết nối chế độ Khán giả!',
+          },
+        };
+      }
       return {
         response: {
           ok: false,
@@ -677,6 +779,15 @@ export class HostRoomManager {
     const room = this.rooms.get(roomCode);
     if (!room) return null;
 
+    if (room.spectators) {
+      const specIdx = room.spectators.findIndex((s) => s.id === playerId);
+      if (specIdx !== -1) {
+        room.spectators.splice(specIdx, 1);
+        this.unbindPlayer(playerId);
+        return { room };
+      }
+    }
+
     const player = room.players.find(
       (p) => p.id === playerId && !p.isBot && !p.isHost
     );
@@ -746,6 +857,17 @@ export class HostRoomManager {
 
     const index = room.players.findIndex((p) => p.id === playerId);
     if (index === -1) {
+      const specIdx = room.spectators?.findIndex((s) => s.id === playerId) ?? -1;
+      if (specIdx !== -1 && room.spectators) {
+        const [removedSpec] = room.spectators.splice(specIdx, 1);
+        this.unbindPlayer(playerId);
+        const leaveMsg = this.createSystemMessage(
+          room.code,
+          `👁️ Khán giả ${removedSpec.name} đã rời phòng.`
+        );
+        this.appendChatMessage(room, leaveMsg);
+        return { response: { ok: true }, room, systemMessages: [leaveMsg] };
+      }
       return { response: { ok: true } };
     }
 
@@ -901,7 +1023,7 @@ export class HostRoomManager {
     return { response: { ok: true }, room, systemMessage };
   }
 
-  /** Chủ phòng cấu hình thời gian mỗi lượt (0/30/45s) & chế độ Chơi nhanh / Truyền thống tại sảnh chờ */
+  /** Chủ phòng cấu hình thời gian mỗi lượt (0/30/45s), Chế độ Chơi nhanh & Vốn khởi điểm (1000/1500/2000tr) tại sảnh chờ */
   public setRoomSettings(
     rawRoomCode: string,
     requesterId: string,
@@ -909,6 +1031,7 @@ export class HostRoomManager {
       ruleMode?: RuleMode;
       turnTimeLimitSec?: TurnTimeLimitSec;
       gameMode?: GameMode;
+      startingMoney?: StartingMoneyOption;
     }
   ): {
     response: SimpleActionResponse;
@@ -984,6 +1107,19 @@ export class HostRoomManager {
       }
     }
 
+    if (settings.startingMoney !== undefined) {
+      const nextMoney = normalizeStartingMoney(settings.startingMoney);
+      if (normalizeStartingMoney(room.startingMoney) !== nextMoney) {
+        room.startingMoney = nextMoney;
+        for (const p of room.players) {
+          p.money = nextMoney;
+        }
+        changes.push(
+          `Vốn khởi điểm: ${nextMoney.toLocaleString('vi-VN')} triệu`
+        );
+      }
+    }
+
     if (changes.length === 0) {
       return { response: { ok: true }, room };
     }
@@ -1015,7 +1151,10 @@ export class HostRoomManager {
     }
 
     const player = room.players.find((p) => p.id === playerId);
-    if (!player) {
+    const spectator = !player
+      ? room.spectators?.find((s) => s.id === playerId)
+      : undefined;
+    if (!player && !spectator) {
       return {
         response: {
           ok: false,
@@ -1036,18 +1175,29 @@ export class HostRoomManager {
       };
     }
 
-    const tokenOption = getTokenOption(player.tokenId);
-    const message: ChatMessage = {
-      id: randomUUID(),
-      roomCode: room.code,
-      senderId: player.id,
-      senderName: player.name,
-      senderColor: player.color,
-      senderIcon: tokenOption.icon,
-      text,
-      type: 'user',
-      timestamp: Date.now(),
-    };
+    const message: ChatMessage = player
+      ? {
+          id: randomUUID(),
+          roomCode: room.code,
+          senderId: player.id,
+          senderName: player.name,
+          senderColor: player.color,
+          senderIcon: getTokenOption(player.tokenId).icon,
+          text,
+          type: 'user',
+          timestamp: Date.now(),
+        }
+      : {
+          id: randomUUID(),
+          roomCode: room.code,
+          senderId: spectator!.id,
+          senderName: `${spectator!.name} (Khán giả)`,
+          senderColor: '#38BDF8',
+          senderIcon: '👁️',
+          text,
+          type: 'user',
+          timestamp: Date.now(),
+        };
 
     this.appendChatMessage(room, message);
     return { response: { ok: true }, message };
@@ -1101,8 +1251,10 @@ export class HostRoomManager {
       };
     }
 
+    const startingMoney = normalizeStartingMoney(room.startingMoney);
+    room.startingMoney = startingMoney;
     for (const player of room.players) {
-      player.money = GAME_CONFIG.STARTING_MONEY;
+      player.money = startingMoney;
       player.position = 0;
       player.inJail = false;
       player.jailTurns = 0;
@@ -1156,8 +1308,9 @@ export class HostRoomManager {
     room.status = 'waiting';
     room.gameState = null;
 
+    const startingMoney = normalizeStartingMoney(room.startingMoney);
     for (const player of room.players) {
-      player.money = GAME_CONFIG.STARTING_MONEY;
+      player.money = startingMoney;
       player.position = 0;
       player.inJail = false;
       player.jailTurns = 0;
@@ -1245,7 +1398,7 @@ export class HostRoomManager {
       isBot: true,
       isConnected: true,
       joinedAt: Date.now(),
-      money: GAME_CONFIG.STARTING_MONEY,
+      money: normalizeStartingMoney(room.startingMoney),
       position: 0,
       inJail: false,
       jailTurns: 0,

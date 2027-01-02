@@ -278,6 +278,12 @@ export function AuctionModal({
               </button>
             </div>
           )}
+
+          {!me && (
+            <div className="pt-2 border-t border-white/10 text-center text-xs font-bold text-sky-300">
+              👁️ Đang xem (Khán giả) — theo dõi trực tiếp phiên đấu giá
+            </div>
+          )}
         </div>
       </div>
     </div>

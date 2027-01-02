@@ -10,6 +10,7 @@ import type {
   PropertyColorGroup,
   PropertyOwnershipState,
   PropertyTile,
+  StartingMoneyOption,
   TurnTimeLimitSec,
 } from './types';
 
@@ -21,7 +22,8 @@ export const GAME_CONFIG = {
   MIN_PLAYERS: 2,
   MAX_PLAYERS: 6,
   BOARD_SIZE: 40,
-  STARTING_MONEY: 1500, // 1.500 triệu (1,5 tỷ)
+  STARTING_MONEY: 1500, // 1.500 triệu (1,5 tỷ) — mặc định
+  STARTING_MONEY_OPTIONS: [1000, 1500, 2000] as readonly StartingMoneyOption[],
   PASS_GO_BONUS: 200, // +200 triệu khi đi qua ô BẮT ĐẦU
   JAIL_TILE_ID: 10,
   GO_TO_JAIL_TILE_ID: 30,

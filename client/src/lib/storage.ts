@@ -1,7 +1,7 @@
 import type { GameRoom, PlayerTokenId } from '@shared/types';
 import { randomUUID } from '../engine/random';
 
-export type SessionRole = 'host' | 'guest';
+export type SessionRole = 'host' | 'guest' | 'spectator';
 export type BoardViewMode = '2d' | '3d';
 
 export interface StoredSession {
@@ -102,7 +102,12 @@ export function loadTabSession(): StoredSession | null {
       return {
         roomCode: parsed.roomCode,
         playerId: parsed.playerId,
-        role: parsed.role === 'host' ? 'host' : 'guest',
+        role:
+          parsed.role === 'host'
+            ? 'host'
+            : parsed.role === 'spectator'
+              ? 'spectator'
+              : 'guest',
       };
     }
     return null;
@@ -120,7 +125,12 @@ export function loadLocalSession(): StoredSession | null {
       return {
         roomCode,
         playerId,
-        role: roleRaw === 'host' ? 'host' : 'guest',
+        role:
+          roleRaw === 'host'
+            ? 'host'
+            : roleRaw === 'spectator'
+              ? 'spectator'
+              : 'guest',
       };
     }
     return null;

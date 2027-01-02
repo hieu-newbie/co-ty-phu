@@ -1216,4 +1216,132 @@ describe('Cờ Tỷ Phú Online — Bộ kiểm thử Luồng biên (Edge Cases)
       }
     });
   });
+
+  // ==========================================================================
+  // CA 11: Giai đoạn 4 — Tùy chỉnh Vốn khởi điểm & Chế độ Khán giả (Spectator)
+  // ==========================================================================
+  describe('11. Tùy chỉnh Vốn khởi điểm (1.000/1.500/2.000tr) & Chế độ Khán giả', () => {
+    it('Chủ phòng chọn Vốn khởi điểm 2.000tr -> cấp đúng 2.000tr cho cả người chơi & Bot AI, cập nhật log khởi đầu', () => {
+      const manager = new HostRoomManager();
+      const created = manager.createRoom(
+        'host-local',
+        'Chủ Vốn',
+        'xe-may',
+        'CAP200',
+        'VN'
+      );
+      expect(created.response.ok).toBe(true);
+      if (!created.response.ok) return;
+      const hostId = created.response.playerId;
+
+      // Mặc định 1.500tr
+      expect(created.response.room.startingMoney).toBe(1500);
+
+      // Chủ phòng đổi sang 2.000tr
+      const setRes = manager.setRoomSettings('CAP200', hostId, {
+        startingMoney: 2000,
+      });
+      expect(setRes.response.ok).toBe(true);
+      expect(manager.getRoom('CAP200')?.startingMoney).toBe(2000);
+
+      // Thêm Bot AI & bắt đầu ván -> tất cả đều có 2.000tr và log đầu ghi 2.000 triệu
+      expect(manager.addBot('CAP200', hostId).response.ok).toBe(true);
+      const started = manager.startGame('CAP200', hostId);
+      expect(started.response.ok).toBe(true);
+
+      const room = manager.getRoom('CAP200')!;
+      expect(room.players).toHaveLength(2);
+      for (const p of room.players) {
+        expect(p.money).toBe(2000);
+      }
+      expect(room.gameState?.logs[0]?.text).toContain('2.000 triệu tiền vốn');
+
+      // Chuyển sang 1.000tr ở ván mới sau khi resetToLobby
+      expect(manager.resetToLobby('CAP200', hostId).response.ok).toBe(true);
+      expect(
+        manager.setRoomSettings('CAP200', hostId, { startingMoney: 1000 })
+          .response.ok
+      ).toBe(true);
+      expect(manager.startGame('CAP200', hostId).response.ok).toBe(true);
+      for (const p of manager.getRoom('CAP200')!.players) {
+        expect(p.money).toBe(1000);
+      }
+
+      manager.clearAll();
+    });
+
+    it('nhập mã PIN phòng đang chơi tự vào Chế độ Khán giả: không vào vòng lượt, được chat, không thể làm Host và rời phòng không ảnh hưởng ván đấu', () => {
+      const manager = new HostRoomManager();
+      const created = manager.createRoom(
+        'host-local',
+        'Chủ Phòng',
+        'xe-may',
+        'SPEC01',
+        'VN'
+      );
+      expect(created.response.ok).toBe(true);
+      if (!created.response.ok) return;
+      const hostId = created.response.playerId;
+
+      expect(manager.addBot('SPEC01', hostId).response.ok).toBe(true);
+      expect(manager.startGame('SPEC01', hostId).response.ok).toBe(true);
+
+      const room = manager.getRoom('SPEC01')!;
+      const turnOrderBefore = [...room.gameState!.turnOrder];
+
+      // Người mới nhập đúng PIN phòng đang chơi -> tự vào Chế độ Khán giả
+      const specJoin = manager.joinRoom(
+        'spec-peer-1',
+        'SPEC01',
+        'Khán Giả A',
+        'non-la',
+        'tab-spec-1',
+        'spec-uuid-0001'
+      );
+      expect(specJoin.response.ok).toBe(true);
+      if (!specJoin.response.ok) return;
+      expect(specJoin.response.isSpectator).toBe(true);
+      expect(specJoin.response.playerId).toBe('spec-uuid-0001');
+      expect(manager.isSpectator('SPEC01', 'spec-uuid-0001')).toBe(true);
+
+      // Khán giả KHÔNG nằm trong players và KHÔNG làm thay đổi vòng lượt
+      expect(room.players).toHaveLength(2);
+      expect(room.gameState!.turnOrder).toEqual(turnOrderBefore);
+      expect(room.spectators).toHaveLength(1);
+
+      // Khán giả gửi chat thành công (gắn nhãn Khán giả)
+      const chatRes = manager.addChatMessage(
+        'SPEC01',
+        'spec-uuid-0001',
+        'Cố lên cả nhà!'
+      );
+      expect(chatRes.response.ok).toBe(true);
+      expect(chatRes.message?.senderName).toContain('Khán giả');
+
+      // Khán giả KHÔNG bao giờ được chọn làm Host mới khi Host Migration
+      expect(
+        selectNextHostCandidate(room, new Set(['spec-uuid-0001']))
+      ).toBeNull();
+
+      // Khán giả F5 reconnect vẫn giữ trạng thái Khán giả
+      const recon = manager.reconnectPlayer(
+        'spec-peer-1-re',
+        'SPEC01',
+        'spec-uuid-0001'
+      );
+      expect(recon.response.ok).toBe(true);
+      if (recon.response.ok) {
+        expect(recon.response.isSpectator).toBe(true);
+      }
+
+      // Khán giả rời phòng -> ván đấu vẫn tiếp diễn nguyên vẹn
+      const left = manager.leaveRoom('SPEC01', 'spec-uuid-0001');
+      expect(left.response.ok).toBe(true);
+      expect(left.roomDeleted).toBeUndefined();
+      expect(room.spectators).toHaveLength(0);
+      expect(room.status).toBe('playing');
+
+      manager.clearAll();
+    });
+  });
 });

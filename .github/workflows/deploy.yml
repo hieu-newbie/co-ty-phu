@@ -31,11 +31,17 @@ jobs:
       - name: Install root workspace dependencies
         run: npm install
 
-      - name: Install client dependencies & build
+      - name: Install client dependencies
         working-directory: ./client
-        run: |
-          npm install
-          npm run build
+        run: npm install
+
+      - name: Run automated tests (Vitest)
+        working-directory: ./client
+        run: npx vitest run
+
+      - name: Build client application
+        working-directory: ./client
+        run: npm run build
 
       - name: Prepare GitHub Pages output (404.html & .nojekyll)
         run: |
