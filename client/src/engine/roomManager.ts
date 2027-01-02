@@ -51,6 +51,69 @@ function normalizeRuleMode(mode?: string): RuleMode {
   return mode === 'INTL' ? 'INTL' : 'VN';
 }
 
+/**
+ * Chọn ứng viên Chủ phòng mới hoàn toàn xác định (deterministic) khi Chủ phòng hiện tại
+ * mất kết nối quá 10 giây:
+ * - Trong ván đấu: duyệt vòng theo thứ tự lượt `turnOrder` bắt đầu ngay sau Chủ phòng cũ,
+ *   ưu tiên người chơi thật (`!isBot`) đang online và chưa phá sản; nếu tất cả người online
+ *   đều đã phá sản thì chọn người chơi thật đang online kế tiếp.
+ * - Ở phòng chờ (`waiting`): duyệt vòng theo danh sách `room.players` bắt đầu ngay sau Chủ phòng cũ.
+ * Mọi máy khách cùng đọc chung `room` & `onlinePlayerIds` sẽ chọn ra duy nhất 1 người -> không split-brain.
+ */
+export function selectNextHostCandidate(
+  room: GameRoom,
+  onlinePlayerIds: ReadonlySet<string>,
+  excludedIds?: ReadonlySet<string>
+): Player | null {
+  const currentHostId =
+    room.hostId ?? room.players.find((p) => p.isHost)?.id ?? null;
+
+  const isEligible = (p: Player | undefined, requireNotBankrupt: boolean): p is Player =>
+    Boolean(
+      p &&
+        !p.isBot &&
+        p.id !== currentHostId &&
+        onlinePlayerIds.has(p.id) &&
+        !(excludedIds?.has(p.id) ?? false) &&
+        (!requireNotBankrupt || !p.isBankrupt)
+    );
+
+  // 1. Khi đang chơi: ưu tiên theo đúng thứ tự lượt kế tiếp sau Host cũ
+  if (room.gameState && room.gameState.turnOrder.length > 0) {
+    const order = room.gameState.turnOrder;
+    const playersById = new Map<string, Player>(room.players.map((p) => [p.id, p]));
+    const hostTurnIdx = currentHostId ? order.indexOf(currentHostId) : -1;
+    const startIdx = hostTurnIdx >= 0 ? (hostTurnIdx + 1) % order.length : 0;
+
+    for (const requireNotBankrupt of [true, false]) {
+      for (let offset = 0; offset < order.length; offset += 1) {
+        const pid = order[(startIdx + offset) % order.length];
+        const candidate = playersById.get(pid);
+        if (isEligible(candidate, requireNotBankrupt)) {
+          return candidate;
+        }
+      }
+    }
+  }
+
+  // 2. Phòng chờ hoặc dự phòng: duyệt vòng theo thứ tự `room.players` ngay sau Host cũ
+  const hostIdx = currentHostId
+    ? room.players.findIndex((p) => p.id === currentHostId)
+    : -1;
+  const startIdx = hostIdx >= 0 ? (hostIdx + 1) % room.players.length : 0;
+
+  for (const requireNotBankrupt of [true, false]) {
+    for (let offset = 0; offset < room.players.length; offset += 1) {
+      const candidate = room.players[(startIdx + offset) % room.players.length];
+      if (isEligible(candidate, requireNotBankrupt)) {
+        return candidate;
+      }
+    }
+  }
+
+  return null;
+}
+
 interface PeerBinding {
   roomCode: string;
   playerId: string;
@@ -115,9 +178,14 @@ export class HostRoomManager {
       typeof cloned.stateVersion === 'number' && cloned.stateVersion >= 1
         ? cloned.stateVersion
         : 1;
+    cloned.hostEpoch =
+      typeof cloned.hostEpoch === 'number' && cloned.hostEpoch >= 1
+        ? cloned.hostEpoch
+        : 1;
     for (const p of cloned.players) {
       if (p.isHost) {
         p.isConnected = true;
+        cloned.hostId = p.id;
         this.bindPeer(hostPeerKey, cloned.code, p.id);
       } else if (!p.isBot) {
         // Khách sẽ tự reconnect lại khi thấy phòng mở lại
@@ -128,6 +196,93 @@ export class HostRoomManager {
     }
     this.rooms.set(cloned.code, cloned);
     return cloned;
+  }
+
+  /**
+   * Tự động tiếp quản quyền Chủ phòng (Host Migration) khi Host cũ mất kết nối quá 10 giây:
+   * - Cập nhật `room.hostId`, tăng `room.hostEpoch` & `room.stateVersion`.
+   * - Gắn lại binding `senderKey === player.id` cho toàn bộ người chơi thật đang online trên Presence
+   *   để mọi thao tác tiếp theo của cả phòng thông qua xác thực Host-authoritative ngay lập tức.
+   * - Đánh dấu Host cũ là `isHost: false, isConnected: false` (cho phép Host mới bấm Chuyển thành Bot AI).
+   */
+  public takeOverAsHost(
+    snapshotRoom: GameRoom,
+    newHostPlayerId: string,
+    hostPeerKey: string,
+    onlinePlayerIds: ReadonlySet<string>
+  ): {
+    room: GameRoom;
+    systemMessage: ChatMessage;
+    oldHost: Player | null;
+    newHost: Player;
+    notice: string;
+  } | null {
+    const cloned: GameRoom = JSON.parse(JSON.stringify(snapshotRoom)) as GameRoom;
+    cloned.ruleMode = normalizeRuleMode(cloned.ruleMode);
+    const oldHost =
+      cloned.players.find(
+        (p) => p.id === cloned.hostId || p.isHost
+      ) ?? null;
+    const newHost = cloned.players.find(
+      (p) => p.id === newHostPlayerId && !p.isBot
+    );
+    if (!newHost) return null;
+
+    // Dọn phòng cũ (nếu có) trước khi dựng trạng thái Host mới
+    this.clearAll();
+
+    cloned.hostId = newHost.id;
+    cloned.hostEpoch = (cloned.hostEpoch ?? 1) + 1;
+    cloned.stateVersion = (cloned.stateVersion ?? 1) + 1;
+
+    for (const p of cloned.players) {
+      if (p.id === newHost.id) {
+        p.isHost = true;
+        p.isConnected = true;
+        this.bindPeer(hostPeerKey, cloned.code, p.id);
+      } else if (p.isBot) {
+        p.isHost = false;
+        p.isConnected = true;
+      } else {
+        p.isHost = false;
+        if (onlinePlayerIds.has(p.id)) {
+          p.isConnected = true;
+          this.bindPeer(p.id, cloned.code, p.id);
+        } else {
+          p.isConnected = false;
+        }
+      }
+    }
+
+    const oldHostName =
+      oldHost && oldHost.id !== newHost.id ? oldHost.name : 'Chủ phòng cũ';
+    const text = `👑 ${newHost.name} đã tự động tiếp quản quyền Chủ phòng do ${oldHostName} mất kết nối.`;
+    const systemMessage = this.createSystemMessage(cloned.code, text);
+    this.appendChatMessage(cloned, systemMessage);
+
+    if (cloned.gameState) {
+      cloned.gameState.logs.push({
+        id: randomUUID(),
+        type: 'system',
+        text,
+        playerId: newHost.id,
+        playerColor: newHost.color,
+        timestamp: Date.now(),
+      });
+      if (cloned.gameState.logs.length > 100) {
+        cloned.gameState.logs.splice(0, cloned.gameState.logs.length - 100);
+      }
+    }
+
+    this.rooms.set(cloned.code, cloned);
+
+    return {
+      room: cloned,
+      systemMessage,
+      oldHost,
+      newHost,
+      notice: `👑 Bạn đã trở thành Chủ phòng mới do ${oldHostName} mất kết nối!`,
+    };
   }
 
   private pickAvailableToken(room: GameRoom, preferred: PlayerTokenId): {
@@ -235,6 +390,8 @@ export class HostRoomManager {
     const room: GameRoom = {
       code: roomCode,
       status: 'waiting',
+      hostId: playerId,
+      hostEpoch: 1,
       ruleMode: safeRuleMode,
       maxPlayers: GAME_CONFIG.MAX_PLAYERS,
       minPlayers: GAME_CONFIG.MIN_PLAYERS,

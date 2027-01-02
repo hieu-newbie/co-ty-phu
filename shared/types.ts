@@ -326,6 +326,10 @@ export interface GameState {
 export interface GameRoom {
   code: string;
   status: RoomStatus;
+  /** ID Chủ phòng hiện tại (đồng bộ rõ ràng khi chuyển quyền Host lúc rớt mạng) */
+  hostId?: string;
+  /** Nhiệm kỳ Chủ phòng tăng dần mỗi lần Host Migration để chống xung đột gói tin cũ */
+  hostEpoch?: number;
   /** Chế độ luật chơi của phòng ('VN' mặc định | 'INTL' chuẩn quốc tế có đấu giá) */
   ruleMode: RuleMode;
   maxPlayers: number;

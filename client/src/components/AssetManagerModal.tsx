@@ -173,14 +173,17 @@ export function AssetManagerContent({
                         key={tile.id}
                         className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900/60"
                       >
-                        <div>
-                          <div className="flex items-center gap-2 flex-wrap">
+                        <div className="min-w-0">
+                          <div className="flex items-center justify-between sm:justify-start gap-2 flex-wrap">
                             <button
                               type="button"
                               onClick={() => onInspectTile?.(tile.id)}
-                              className="font-bold text-sm text-white hover:text-indigo-300 underline-offset-2 hover:underline text-left cursor-pointer"
+                              className="min-h-[40px] px-2.5 py-1.5 -ml-2.5 rounded-xl font-bold text-sm text-white hover:bg-white/10 hover:text-indigo-200 inline-flex items-center gap-1.5 text-left cursor-pointer transition"
                             >
-                              {tile.name}
+                              <span>{tile.name}</span>
+                              <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-white/10 text-indigo-200 border border-white/15 shrink-0">
+                                Sổ Đỏ
+                              </span>
                             </button>
                             {prop.isMortgaged && (
                               <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-300 border border-rose-400/40">
@@ -221,7 +224,7 @@ export function AssetManagerContent({
                             type="button"
                             disabled={!canBuild}
                             onClick={() => management.onBuildHouse(tile.id)}
-                            className="min-h-[44px] sm:min-h-[38px] px-2.5 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 cursor-pointer transition"
+                            className="min-h-[44px] sm:min-h-[40px] px-2 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer transition"
                           >
                             <Hammer className="w-3.5 h-3.5 shrink-0" />
                             <span>{prop.houses === 4 ? 'K.Sạn' : '+Nhà'}</span>
@@ -231,7 +234,7 @@ export function AssetManagerContent({
                             type="button"
                             disabled={!canSell}
                             onClick={() => management.onSellHouse(tile.id)}
-                            className="min-h-[44px] sm:min-h-[38px] px-2.5 py-2 rounded-xl text-xs font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 cursor-pointer transition"
+                            className="min-h-[44px] sm:min-h-[40px] px-2 py-2 rounded-xl text-xs font-bold text-slate-950 bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer transition"
                           >
                             <TrendingDown className="w-3.5 h-3.5 shrink-0" />
                             <span>Bán nhà</span>
@@ -242,7 +245,7 @@ export function AssetManagerContent({
                               type="button"
                               disabled={!canMortgage}
                               onClick={() => management.onMortgage(tile.id)}
-                              className="min-h-[44px] sm:min-h-[38px] px-2.5 py-2 rounded-xl text-xs font-bold text-rose-300 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 disabled:opacity-35 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 cursor-pointer transition"
+                              className="min-h-[44px] sm:min-h-[40px] px-2 py-2 rounded-xl text-xs font-bold text-rose-300 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 disabled:opacity-35 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer transition"
                             >
                               <Landmark className="w-3.5 h-3.5 shrink-0" />
                               <span>Thế chấp</span>
@@ -252,10 +255,10 @@ export function AssetManagerContent({
                               type="button"
                               disabled={!canUnmortgage}
                               onClick={() => management.onUnmortgage(tile.id)}
-                              className="min-h-[44px] sm:min-h-[38px] px-2.5 py-2 rounded-xl text-xs font-bold text-white bg-sky-600 hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 cursor-pointer transition"
+                              className="min-h-[44px] sm:min-h-[40px] px-2 py-2 rounded-xl text-xs font-bold text-white bg-sky-600 hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer transition"
                             >
                               <LockOpen className="w-3.5 h-3.5 shrink-0" />
-                              <span>Chuộc ({unmortgageCost}tr)</span>
+                              <span className="truncate">Chuộc {unmortgageCost}tr</span>
                             </button>
                           )}
                         </div>
@@ -301,9 +304,12 @@ export function AssetManagerContent({
                           <button
                             type="button"
                             onClick={() => onInspectTile?.(tile.id)}
-                            className="font-bold text-sm text-white hover:text-indigo-300 cursor-pointer"
+                            className="min-h-[40px] px-2 py-1.5 -ml-2 rounded-xl font-bold text-sm text-white hover:bg-white/10 hover:text-indigo-200 inline-flex items-center gap-1.5 cursor-pointer transition"
                           >
-                            {tile.name}
+                            <span>{tile.name}</span>
+                            <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-white/10 text-indigo-200 border border-white/15 shrink-0">
+                              Sổ Đỏ
+                            </span>
                           </button>
                           {prop.isMortgaged && (
                             <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-300 border border-rose-400/40">

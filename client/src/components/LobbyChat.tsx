@@ -173,7 +173,7 @@ export const LobbyChat = memo(function LobbyChat({
               disabled={disabled}
               onClick={() => onSendMessage(preset)}
               className={`shrink-0 ${
-                compact ? 'min-h-[28px] text-[11px] px-2.5 py-0.5' : 'min-h-[36px] text-xs px-3 py-1'
+                compact ? 'min-h-[30px] text-[11px] px-2.5 py-0.5' : 'min-h-[40px] text-xs px-3 py-1.5'
               } font-medium rounded-full bg-slate-800/90 hover:bg-indigo-500/25 hover:text-indigo-200 hover:border-indigo-400/40 text-slate-300 border border-white/10 transition cursor-pointer disabled:opacity-45`}
             >
               {preset}

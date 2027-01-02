@@ -198,6 +198,8 @@ export class RoomManager {
     const room: GameRoom = {
       code: roomCode,
       status: 'waiting',
+      hostId: playerId,
+      hostEpoch: 1,
       ruleMode: 'VN',
       maxPlayers: GAME_CONFIG.MAX_PLAYERS,
       minPlayers: GAME_CONFIG.MIN_PLAYERS,

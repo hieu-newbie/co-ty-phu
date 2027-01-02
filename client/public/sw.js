@@ -2,7 +2,7 @@
 // QUAN TRỌNG: Chỉ cache tài nguyên tĩnh (HTML/CSS/JS/Icon/Font).
 // Tuyệt đối KHÔNG cache /socket.io/*, /api/*, /realtime/* hay kết nối Supabase.
 
-const CACHE_NAME = 'co-ty-phu-static-v7';
+const CACHE_NAME = 'co-ty-phu-static-v8';
 
 function getBasePath() {
   try {

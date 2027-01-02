@@ -134,6 +134,24 @@ export function App() {
         setIsStarting(false);
         showToast('Ván đấu đã bắt đầu! Chúc bạn trở thành tỷ phú!');
       },
+      onHostMigrated: (migratedRoom, newRole, notice) => {
+        const current = activeSessionRef.current;
+        if (current && current.roomCode === migratedRoom.code) {
+          const updatedSession: StoredSession = {
+            ...current,
+            role: newRole,
+          };
+          activeSessionRef.current = updatedSession;
+          saveSession(updatedSession);
+          if (newRole === 'guest') {
+            clearHostRoomSnapshot();
+          }
+        }
+        setRoom(migratedRoom);
+        setIsConnected(true);
+        setErrorMessage(null);
+        showToast(notice);
+      },
       onRoomClosed: (reason) => {
         const current = activeSessionRef.current;
         if (current) clearSession(current);
@@ -187,7 +205,10 @@ export function App() {
             );
             if (!cancelled) {
               if (res.ok) {
-                setActiveRoomSession(res.room, res.playerId, 'host');
+                const resolvedRole: SessionRole =
+                  realtimeClient.getMode() === 'host' ? 'host' : 'guest';
+                setActiveRoomSession(res.room, res.playerId, resolvedRole);
+                if (resolvedRole === 'guest') clearHostRoomSnapshot();
                 if (res.notice) showToast(res.notice);
               } else {
                 clearSession(candidate);

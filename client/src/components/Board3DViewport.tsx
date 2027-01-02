@@ -1114,7 +1114,7 @@ export default function Board3DViewport({
             data-testid="camera-recenter-btn"
             onClick={handleRecenterCamera}
             title="Căn lại camera góc nhìn thứ ba sát vai nhân vật"
-            className={`min-h-[38px] min-w-[38px] sm:min-h-[36px] px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border backdrop-blur-md inline-flex items-center justify-center gap-1.5 transition cursor-pointer shadow-lg ${
+            className={`min-h-[40px] min-w-[40px] sm:min-h-[36px] px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border backdrop-blur-md inline-flex items-center justify-center gap-1.5 transition cursor-pointer shadow-lg ${
               cameraPreset === 'street_level' && !hasCustomOrbit
                 ? 'bg-emerald-600/95 border-emerald-300/80 text-white'
                 : 'bg-slate-950/85 border-white/20 text-slate-100 hover:bg-slate-900'
@@ -1129,7 +1129,7 @@ export default function Board3DViewport({
             data-testid="camera-overview-btn"
             onClick={handleToggleOverview}
             title="Chuyển nhanh sang góc nhìn toàn thành phố 3D"
-            className={`min-h-[38px] min-w-[38px] sm:min-h-[36px] px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border backdrop-blur-md inline-flex items-center justify-center gap-1.5 transition cursor-pointer shadow-lg ${
+            className={`min-h-[40px] min-w-[40px] sm:min-h-[36px] px-2 sm:px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border backdrop-blur-md inline-flex items-center justify-center gap-1.5 transition cursor-pointer shadow-lg ${
               cameraPreset === 'overview'
                 ? 'bg-indigo-600/95 border-indigo-300/80 text-white'
                 : 'bg-slate-950/85 border-white/20 text-slate-100 hover:bg-slate-900'

@@ -13,8 +13,15 @@ import {
   shuffleArray,
   type DiceRollerFn,
 } from '../engine/random';
-import { HostRoomManager } from '../engine/roomManager';
-import { makeRoomChannelName, normalizeRoomPin } from '../lib/realtimeClient';
+import {
+  HostRoomManager,
+  selectNextHostCandidate,
+} from '../engine/roomManager';
+import {
+  HOST_MIGRATION_TIMEOUT_MS,
+  makeRoomChannelName,
+  normalizeRoomPin,
+} from '../lib/realtimeClient';
 import { sanitizeSupabaseUrl } from '../lib/supabaseClient';
 import {
   clearSession,
@@ -923,6 +930,140 @@ describe('Cờ Tỷ Phú Online — Bộ kiểm thử Luồng biên (Edge Cases)
         expect(room.gameState?.auction?.tileId).toBe(39);
         engine.cancelRoomTimer(room.code);
       }
+    });
+  });
+
+  // ==========================================================================
+  // CA 9: Tự động chuyển quyền Chủ phòng (Host Migration) khi Host rớt mạng > 10s
+  // ==========================================================================
+  describe('9. Chống treo phòng khi Chủ phòng rớt mạng (Host Migration)', () => {
+    it('ngưỡng phát hiện Host rớt mạng qua Presence đúng 10 giây và bầu chọn Host kế tiếp xác định theo thứ tự lượt', () => {
+      expect(HOST_MIGRATION_TIMEOUT_MS).toBe(10_000);
+
+      const engine = new GameEngine();
+      const { room, players } = createPlayingRoom(engine, 4, 'VN');
+      const [host, p2, p3, p4] = players;
+      room.hostId = host.id;
+      room.hostEpoch = 1;
+      // p2 là Bot -> phải bỏ qua; p3 đang online; p4 đang online
+      p2.isBot = true;
+      room.gameState!.turnOrder = [host.id, p2.id, p3.id, p4.id];
+
+      // Cả p3 & p4 đều online -> chọn chính xác p3 (người thật kế tiếp sau host)
+      const online = new Set([p3.id, p4.id]);
+      expect(selectNextHostCandidate(room, online)?.id).toBe(p3.id);
+
+      // Nếu p3 cũng không phản hồi (failover excluded) -> bầu chính xác sang p4
+      const excluded = new Set([p3.id]);
+      expect(selectNextHostCandidate(room, online, excluded)?.id).toBe(p4.id);
+
+      // Nếu p3 đã phá sản nhưng p4 còn chơi -> ưu tiên p4 chưa phá sản
+      p3.isBankrupt = true;
+      expect(selectNextHostCandidate(room, online)?.id).toBe(p4.id);
+
+      // Nếu tất cả người online đều đã phá sản -> vẫn chọn p3 để phòng không bị treo
+      p4.isBankrupt = true;
+      expect(selectNextHostCandidate(room, online)?.id).toBe(p3.id);
+
+      engine.cancelRoomTimer(room.code);
+    });
+
+    it('takeOverAsHost đồng bộ hostId/hostEpoch, giữ xác thực cho Khách online và cho phép Host mới chuyển Host cũ thành Bot AI', () => {
+      const oldHostManager = new HostRoomManager();
+      const created = oldHostManager.createRoom(
+        'host-local',
+        'Chủ Cũ',
+        'xe-may',
+        'MIGR01',
+        'VN'
+      );
+      expect(created.response.ok).toBe(true);
+      if (!created.response.ok) return;
+      const oldHostId = created.response.playerId;
+
+      const joined2 = oldHostManager.joinRoom(
+        'guest-2-id',
+        'MIGR01',
+        'Khách Hai',
+        'non-la',
+        undefined,
+        'guest-2-id'
+      );
+      const joined3 = oldHostManager.joinRoom(
+        'guest-3-id',
+        'MIGR01',
+        'Khách Ba',
+        'thuyen-rong',
+        undefined,
+        'guest-3-id'
+      );
+      expect(joined2.response.ok && joined3.response.ok).toBe(true);
+      if (!joined2.response.ok || !joined3.response.ok) return;
+
+      const p2Id = joined2.response.playerId;
+      const p3Id = joined3.response.playerId;
+
+      expect(oldHostManager.startGame('MIGR01', oldHostId).response.ok).toBe(true);
+      const snapshotBeforeDrop = JSON.parse(
+        JSON.stringify(oldHostManager.getRoom('MIGR01'))
+      ) as GameRoom;
+      oldHostManager.clearAll();
+
+      // Chủ phòng cũ rớt mạng -> Khách Hai (p2Id) tiếp quản quyền Host, Khách Ba (p3Id) vẫn online
+      const newHostManager = new HostRoomManager();
+      const onlineIds = new Set([p2Id, p3Id]);
+      const takeover = newHostManager.takeOverAsHost(
+        snapshotBeforeDrop,
+        p2Id,
+        'host-local',
+        onlineIds
+      );
+
+      expect(takeover).not.toBeNull();
+      if (!takeover) return;
+
+      expect(takeover.room.hostId).toBe(p2Id);
+      expect(takeover.room.hostEpoch).toBe(2);
+      expect(takeover.room.stateVersion).toBeGreaterThan(
+        snapshotBeforeDrop.stateVersion
+      );
+
+      const migratedOldHost = takeover.room.players.find((p) => p.id === oldHostId);
+      const migratedNewHost = takeover.room.players.find((p) => p.id === p2Id);
+      const migratedGuest3 = takeover.room.players.find((p) => p.id === p3Id);
+
+      expect(migratedNewHost?.isHost).toBe(true);
+      expect(migratedNewHost?.isConnected).toBe(true);
+      expect(migratedOldHost?.isHost).toBe(false);
+      expect(migratedOldHost?.isConnected).toBe(false);
+      expect(migratedGuest3?.isHost).toBe(false);
+      expect(migratedGuest3?.isConnected).toBe(true);
+
+      // Xác thực Host-authoritative: cả Host mới ('host-local') và Khách Ba (p3Id) đều hợp lệ ngay lập tức
+      expect(
+        newHostManager.verifyCallerIdentity('host-local', 'MIGR01', p2Id)
+      ).toBe(true);
+      expect(newHostManager.verifyCallerIdentity(p3Id, 'MIGR01', p3Id)).toBe(
+        true
+      );
+      expect(
+        newHostManager.verifyCallerIdentity('fake-sender', 'MIGR01', p3Id)
+      ).toBe(false);
+
+      // Host mới có thể bấm "Chuyển thành Bot AI" cho chính Host cũ đã mất kết nối để ván đấu chạy tiếp
+      const converted = newHostManager.convertDisconnectedToBot(
+        'MIGR01',
+        p2Id,
+        oldHostId
+      );
+      expect(converted.response.ok).toBe(true);
+      const convertedOldHost = newHostManager
+        .getRoom('MIGR01')
+        ?.players.find((p) => p.id === oldHostId);
+      expect(convertedOldHost?.isBot).toBe(true);
+      expect(convertedOldHost?.isConnected).toBe(true);
+
+      newHostManager.clearAll();
     });
   });
 });

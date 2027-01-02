@@ -760,8 +760,9 @@ export function GameBoard({
             </div>
             <button
               type="button"
+              data-testid="decision-buy-deed-btn"
               onClick={() => handleSelectTile(pendingBuyTile.id)}
-              className="shrink-0 min-h-[34px] text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-100 border border-white/10 transition cursor-pointer"
+              className="shrink-0 min-h-[40px] px-3 py-1.5 text-xs font-bold rounded-xl bg-white/10 hover:bg-white/20 text-slate-100 border border-white/15 transition cursor-pointer"
             >
               Sổ Đỏ
             </button>
@@ -988,8 +989,54 @@ export function GameBoard({
     [renderActionPanel]
   );
 
+  const disconnectedMidGamePlayers = useMemo(() => {
+    if (room.status !== 'playing' || !me?.isHost) return [];
+    return room.players.filter(
+      (p) => !p.isConnected && !p.isBot && !p.isHost && !p.isBankrupt
+    );
+  }, [room.status, room.players, me?.isHost]);
+
   const renderStatusBanners = (compact = false) => (
     <>
+      {disconnectedMidGamePlayers.length > 0 && (
+        <div
+          data-testid="host-disconnected-players-banner"
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-400/40 bg-amber-950/85 ${
+            compact ? 'px-3 py-1.5 text-xs' : 'px-3.5 py-2.5 text-xs sm:text-sm'
+          } text-amber-100 shadow-lg shrink-0`}
+        >
+          <span className="font-semibold inline-flex items-center gap-1.5 min-w-0">
+            <WifiOff className="w-4 h-4 text-amber-400 shrink-0 animate-pulse" />
+            <span className="truncate">
+              Mất kết nối:{' '}
+              <strong className="text-white">
+                {disconnectedMidGamePlayers.map((p) => p.name).join(', ')}
+              </strong>
+            </span>
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {disconnectedMidGamePlayers.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                data-testid={`banner-convert-bot-${p.id}`}
+                onClick={() => actions.onConvertDisconnectedToBot(p.id)}
+                className={`${
+                  compact ? 'min-h-[34px] px-2.5 py-1' : 'min-h-[40px] px-3 py-1.5'
+                } inline-flex items-center gap-1 rounded-xl bg-violet-600 hover:bg-violet-500 border border-violet-300/40 text-white font-extrabold text-xs cursor-pointer shrink-0 transition`}
+              >
+                <Bot className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {disconnectedMidGamePlayers.length === 1
+                    ? 'Chuyển Bot AI'
+                    : `Bot: ${p.name}`}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {outgoingTrade && (
         <div
           className={`flex items-center justify-between gap-2 rounded-2xl border border-indigo-400/40 bg-indigo-950/92 ${
@@ -1010,7 +1057,7 @@ export function GameBoard({
             type="button"
             onClick={actions.onCancelTrade}
             className={`${
-              compact ? 'min-h-[30px] px-2.5 py-1' : 'min-h-[38px] px-3 py-1.5'
+              compact ? 'min-h-[34px] px-2.5 py-1' : 'min-h-[40px] px-3 py-1.5'
             } inline-flex items-center gap-1 rounded-xl bg-white/10 border border-white/15 hover:bg-white/20 text-white font-bold text-xs cursor-pointer shrink-0`}
           >
             <X className="w-3.5 h-3.5" />
@@ -1150,7 +1197,7 @@ export function GameBoard({
                 aria-pressed={viewMode === '2d'}
                 title="Chế độ bàn cờ 2D truyền thống (mặc định, siêu mượt)"
                 onClick={() => handleSetViewMode('2d')}
-                className={`min-h-[38px] sm:min-h-[40px] lg:min-h-[30px] px-2 sm:px-3 rounded-[10px] text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
+                className={`min-h-[40px] lg:min-h-[30px] px-2.5 sm:px-3 rounded-[10px] text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
                   viewMode === '2d'
                     ? 'bg-gradient-to-b from-emerald-400 to-teal-600 text-white shadow'
                     : 'text-slate-400 hover:text-slate-100'
@@ -1165,7 +1212,7 @@ export function GameBoard({
                 aria-pressed={viewMode === '3d'}
                 title="Chế độ bàn cờ 3D góc nhìn thứ ba (Three.js)"
                 onClick={() => handleSetViewMode('3d')}
-                className={`min-h-[38px] sm:min-h-[40px] lg:min-h-[30px] px-2 sm:px-3 rounded-[10px] text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
+                className={`min-h-[40px] lg:min-h-[30px] px-2.5 sm:px-3 rounded-[10px] text-[11px] sm:text-xs font-extrabold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
                   viewMode === '3d'
                     ? 'bg-gradient-to-b from-indigo-400 to-violet-600 text-white shadow'
                     : 'text-slate-400 hover:text-slate-100'
@@ -1191,7 +1238,7 @@ export function GameBoard({
                   ? 'Đang bật Chế độ Mượt (tắt blur, pháo giấy & giảm hiệu ứng nặng cho máy yếu)'
                   : 'Bật Chế độ Mượt (Giảm hiệu ứng để giữ 60fps trên máy yếu / điện thoại)'
               }
-              className={`min-w-[36px] min-h-[38px] sm:min-w-[44px] sm:min-h-[44px] lg:min-w-[36px] lg:min-h-[34px] px-1.5 sm:px-2.5 rounded-xl border inline-flex items-center justify-center gap-1 text-xs font-bold transition cursor-pointer ${
+              className={`min-w-[40px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] lg:min-w-[36px] lg:min-h-[34px] px-2 sm:px-2.5 rounded-xl border inline-flex items-center justify-center gap-1 text-xs font-bold transition cursor-pointer ${
                 smoothMode
                   ? 'bg-emerald-500/25 border-emerald-400/50 text-emerald-200 hover:bg-emerald-500/35'
                   : 'bg-slate-800/80 border-white/10 text-slate-300 hover:bg-slate-800 hover:text-white'
@@ -1211,7 +1258,7 @@ export function GameBoard({
               onClick={onOpenRules}
               aria-label="Luật chơi và Phiên bản"
               title="Luật chơi 40 ô, Bảng giá & Thông tin phiên bản"
-              className="min-w-[36px] min-h-[38px] sm:min-w-[44px] sm:min-h-[44px] lg:min-w-[36px] lg:min-h-[34px] px-1.5 sm:px-2.5 rounded-xl border border-indigo-400/35 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-200 inline-flex items-center justify-center gap-1.5 text-xs font-bold transition cursor-pointer"
+              className="min-w-[40px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] lg:min-w-[36px] lg:min-h-[34px] px-2 sm:px-2.5 rounded-xl border border-indigo-400/35 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-200 inline-flex items-center justify-center gap-1.5 text-xs font-bold transition cursor-pointer"
             >
               <BookOpen className="w-4 h-4 shrink-0" />
               <span className="hidden xl:inline">Luật chơi</span>
@@ -1223,7 +1270,7 @@ export function GameBoard({
               onClick={onToggleSound}
               aria-label={soundEnabled ? 'Tắt âm thanh' : 'Bật âm thanh'}
               title={soundEnabled ? 'Đang bật âm thanh (nhấn để tắt)' : 'Đang tắt âm thanh (nhấn để bật)'}
-              className={`min-w-[36px] min-h-[38px] sm:min-w-[44px] sm:min-h-[44px] lg:min-w-[36px] lg:min-h-[34px] px-1.5 sm:px-2.5 rounded-xl border inline-flex items-center justify-center gap-1.5 text-xs font-bold transition cursor-pointer ${
+              className={`min-w-[40px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] lg:min-w-[36px] lg:min-h-[34px] px-2 sm:px-2.5 rounded-xl border inline-flex items-center justify-center gap-1.5 text-xs font-bold transition cursor-pointer ${
                 soundEnabled
                   ? 'bg-indigo-500/20 border-indigo-400/35 text-indigo-200 hover:bg-indigo-500/30'
                   : 'bg-slate-800/80 border-white/10 text-slate-400 hover:bg-slate-800'
@@ -1244,7 +1291,7 @@ export function GameBoard({
               data-testid="leave-room-btn"
               onClick={onLeaveRoom}
               aria-label="Rời phòng"
-              className="min-w-[36px] min-h-[38px] sm:min-w-[44px] sm:min-h-[44px] lg:min-w-[36px] lg:min-h-[34px] inline-flex items-center justify-center gap-1.5 px-1.5 sm:px-3 rounded-xl text-xs font-semibold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-400/30 transition cursor-pointer shrink-0"
+              className="min-w-[40px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] lg:min-w-[36px] lg:min-h-[34px] inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 rounded-xl text-xs font-semibold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-400/30 transition cursor-pointer shrink-0"
             >
               <LogOut className="w-4 h-4" />
               <span className="hidden sm:inline">Rời phòng</span>
@@ -1253,7 +1300,7 @@ export function GameBoard({
         </header>
 
         {/* Mobile banners */}
-        {(outgoingTrade || errorMessage) && (
+        {(disconnectedMidGamePlayers.length > 0 || outgoingTrade || errorMessage) && (
           <div className="lg:hidden space-y-2">{renderStatusBanners(false)}</div>
         )}
 
@@ -1485,7 +1532,8 @@ export function GameBoard({
 
           {/* CỘT PHẢI GỌN GÀNG (Desktop lg+): Cố định 324–340px, nhường tối đa không gian cho bàn cờ */}
           <aside className="hidden lg:flex lg:flex-col lg:w-[324px] xl:w-[340px] shrink-0 min-h-0 gap-2">
-            {(outgoingTrade || errorMessage) && renderStatusBanners(true)}
+            {(disconnectedMidGamePlayers.length > 0 || outgoingTrade || errorMessage) &&
+              renderStatusBanners(true)}
 
             <PlayersPanel
               mode="desktop"

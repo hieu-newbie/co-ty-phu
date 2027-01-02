@@ -325,91 +325,136 @@ export const PlayersPanel = memo(function PlayersPanel({
                 </div>
               </div>
 
-              {/* Chấm màu sổ đỏ theo nhóm màu */}
+              {/* Sổ đỏ: Desktop dùng chấm màu gọn; Mobile dùng chip chạm tối thiểu 40px để xem Sổ Đỏ dễ dàng */}
               {ownedProps.length > 0 && (
-                <div className="mt-2 pt-2 border-t border-white/10 flex flex-wrap items-center gap-1.5">
-                  {ownedColorGroups.map(({ group, allInGroup, ownedInGroup }) => {
-                    const meta = COLOR_GROUP_META[group];
-                    const isFullSet = ownedInGroup.length === allInGroup.length;
-                    return (
-                      <div
-                        key={group}
-                        className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-lg border ${
-                          isFullSet
-                            ? 'bg-white/10 border-white/30'
-                            : 'bg-slate-950/50 border-white/10'
-                        }`}
-                        title={`Nhóm ${meta.name}: ${ownedInGroup.length}/${allInGroup.length}`}
-                      >
-                        {allInGroup.map((tile) => {
-                          const prop = properties[tile.id];
-                          const ownedByThis = prop?.ownerId === player.id;
-                          if (!ownedByThis) {
+                isDesktop ? (
+                  <div className="mt-2 pt-2 border-t border-white/10 flex flex-wrap items-center gap-1.5">
+                    {ownedColorGroups.map(({ group, allInGroup, ownedInGroup }) => {
+                      const meta = COLOR_GROUP_META[group];
+                      const isFullSet = ownedInGroup.length === allInGroup.length;
+                      return (
+                        <div
+                          key={group}
+                          className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-lg border ${
+                            isFullSet
+                              ? 'bg-white/10 border-white/30'
+                              : 'bg-slate-950/50 border-white/10'
+                          }`}
+                          title={`Nhóm ${meta.name}: ${ownedInGroup.length}/${allInGroup.length}`}
+                        >
+                          {allInGroup.map((tile) => {
+                            const prop = properties[tile.id];
+                            const ownedByThis = prop?.ownerId === player.id;
+                            if (!ownedByThis) {
+                              return (
+                                <span
+                                  key={tile.id}
+                                  className="w-2.5 h-2.5 rounded-[3px] border border-white/25 bg-white/5"
+                                  title={`${tile.name} (Chưa sở hữu)`}
+                                />
+                              );
+                            }
                             return (
-                              <span
+                              <button
                                 key={tile.id}
-                                className="w-2.5 h-2.5 rounded-[3px] border border-white/25 bg-white/5"
-                                title={`${tile.name} (Chưa sở hữu)`}
-                              />
+                                type="button"
+                                onClick={() => onSelectTile(tile.id)}
+                                title={`${tile.name}${prop.houses > 0 ? ` (${prop.houses === 5 ? 'Khách sạn' : `${prop.houses} nhà`})` : ''}${prop.isMortgaged ? ' [THẾ CHẤP]' : ''}`}
+                                className={`relative w-3 h-3 rounded-[3px] transition-transform hover:scale-125 cursor-pointer ${
+                                  prop.isMortgaged ? 'opacity-40 ring-1 ring-rose-400' : ''
+                                }`}
+                                style={{ backgroundColor: meta.hex }}
+                              >
+                                {prop.houses > 0 && (
+                                  <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-white text-[6px] font-black text-slate-950 flex items-center justify-center leading-none">
+                                    {prop.houses === 5 ? 'H' : prop.houses}
+                                  </span>
+                                )}
+                              </button>
                             );
-                          }
-                          return (
-                            <button
-                              key={tile.id}
-                              type="button"
-                              onClick={() => onSelectTile(tile.id)}
-                              title={`${tile.name}${prop.houses > 0 ? ` (${prop.houses === 5 ? 'Khách sạn' : `${prop.houses} nhà`})` : ''}${prop.isMortgaged ? ' [THẾ CHẤP]' : ''}`}
-                              className={`relative w-3 h-3 rounded-[3px] transition-transform hover:scale-125 cursor-pointer ${
-                                prop.isMortgaged ? 'opacity-40 ring-1 ring-rose-400' : ''
-                              }`}
-                              style={{ backgroundColor: meta.hex }}
-                            >
-                              {prop.houses > 0 && (
-                                <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-white text-[6px] font-black text-slate-950 flex items-center justify-center leading-none">
-                                  {prop.houses === 5 ? 'H' : prop.houses}
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
+                          })}
+                        </div>
+                      );
+                    })}
+
+                    {ownedStations.length > 0 && (
+                      <div className="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg bg-slate-950/50 border border-white/10">
+                        <Bus className="w-3 h-3 text-sky-300" />
+                        {ownedStations.map((prop) => (
+                          <button
+                            key={prop.tileId}
+                            type="button"
+                            onClick={() => onSelectTile(prop.tileId)}
+                            title={BOARD_TILES[prop.tileId]?.name}
+                            className={`w-2.5 h-2.5 rounded-full bg-sky-400 hover:scale-125 transition-transform cursor-pointer ${
+                              prop.isMortgaged ? 'opacity-35 ring-1 ring-rose-400' : ''
+                            }`}
+                          />
+                        ))}
                       </div>
-                    );
-                  })}
+                    )}
 
-                  {ownedStations.length > 0 && (
-                    <div className="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg bg-slate-950/50 border border-white/10">
-                      <Bus className="w-3 h-3 text-sky-300" />
-                      {ownedStations.map((prop) => (
+                    {ownedUtilities.length > 0 && (
+                      <div className="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg bg-slate-950/50 border border-white/10">
+                        <Zap className="w-3 h-3 text-amber-400" />
+                        {ownedUtilities.map((prop) => (
+                          <button
+                            key={prop.tileId}
+                            type="button"
+                            onClick={() => onSelectTile(prop.tileId)}
+                            title={BOARD_TILES[prop.tileId]?.name}
+                            className={`w-2.5 h-2.5 rounded-full bg-amber-400 hover:scale-125 transition-transform cursor-pointer ${
+                              prop.isMortgaged ? 'opacity-35 ring-1 ring-rose-400' : ''
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="mt-2.5 pt-2.5 border-t border-white/10 flex flex-wrap items-center gap-1.5">
+                    {ownedProps.map((prop) => {
+                      const tile = BOARD_TILES[prop.tileId];
+                      if (!tile) return null;
+                      const swatch =
+                        tile.type === 'property'
+                          ? COLOR_GROUP_META[tile.colorGroup].hex
+                          : tile.type === 'station'
+                            ? '#38BDF8'
+                            : '#F59E0B';
+                      return (
                         <button
                           key={prop.tileId}
                           type="button"
                           onClick={() => onSelectTile(prop.tileId)}
-                          title={BOARD_TILES[prop.tileId]?.name}
-                          className={`w-2.5 h-2.5 rounded-full bg-sky-400 hover:scale-125 transition-transform cursor-pointer ${
-                            prop.isMortgaged ? 'opacity-35 ring-1 ring-rose-400' : ''
+                          className={`min-h-[40px] max-w-full px-2.5 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition ${
+                            prop.isMortgaged
+                              ? 'bg-rose-950/50 border-rose-400/40 text-rose-200'
+                              : 'bg-slate-950/65 border-white/15 hover:border-white/30 text-slate-100'
                           }`}
-                        />
-                      ))}
-                    </div>
-                  )}
-
-                  {ownedUtilities.length > 0 && (
-                    <div className="inline-flex items-center gap-1 px-1.5 py-1 rounded-lg bg-slate-950/50 border border-white/10">
-                      <Zap className="w-3 h-3 text-amber-400" />
-                      {ownedUtilities.map((prop) => (
-                        <button
-                          key={prop.tileId}
-                          type="button"
-                          onClick={() => onSelectTile(prop.tileId)}
-                          title={BOARD_TILES[prop.tileId]?.name}
-                          className={`w-2.5 h-2.5 rounded-full bg-amber-400 hover:scale-125 transition-transform cursor-pointer ${
-                            prop.isMortgaged ? 'opacity-35 ring-1 ring-rose-400' : ''
-                          }`}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
+                        >
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: swatch }}
+                          />
+                          <span className="truncate max-w-[130px]">
+                            {tile.shortName}
+                          </span>
+                          {prop.houses > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/25 text-emerald-300 text-[10px] font-black shrink-0">
+                              {prop.houses === 5 ? 'KS' : `${prop.houses}N`}
+                            </span>
+                          )}
+                          {prop.isMortgaged && (
+                            <span className="text-[9.5px] font-extrabold text-rose-300 shrink-0">
+                              TC
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )
               )}
 
               {/* Nút Chủ phòng cứu bàn trực tiếp trên thẻ người chơi mất kết nối */}
@@ -424,7 +469,7 @@ export const PlayersPanel = memo(function PlayersPanel({
                       type="button"
                       data-testid={`player-convert-bot-${player.id}`}
                       onClick={() => onConvertDisconnectedToBot(player.id)}
-                      className="flex-1 min-h-[34px] px-2 py-1 rounded-lg text-[11px] font-extrabold text-violet-100 bg-violet-600/85 hover:bg-violet-500 border border-violet-300/30 inline-flex items-center justify-center gap-1 transition cursor-pointer"
+                      className="flex-1 min-h-[40px] lg:min-h-[34px] px-2.5 py-1.5 rounded-xl lg:rounded-lg text-xs lg:text-[11px] font-extrabold text-violet-100 bg-violet-600/85 hover:bg-violet-500 border border-violet-300/30 inline-flex items-center justify-center gap-1 transition cursor-pointer"
                     >
                       <Bot className="w-3.5 h-3.5 shrink-0" />
                       <span>Chuyển Bot AI</span>
@@ -437,7 +482,7 @@ export const PlayersPanel = memo(function PlayersPanel({
                         type="button"
                         data-testid={`player-skip-turn-${player.id}`}
                         onClick={() => onSkipDisconnectedTurn(player.id)}
-                        className="min-h-[34px] px-2.5 py-1 rounded-lg text-[11px] font-extrabold text-slate-950 bg-amber-400 hover:bg-amber-300 inline-flex items-center justify-center gap-1 transition cursor-pointer shrink-0"
+                        className="min-h-[40px] lg:min-h-[34px] px-3 lg:px-2.5 py-1.5 rounded-xl lg:rounded-lg text-xs lg:text-[11px] font-extrabold text-slate-950 bg-amber-400 hover:bg-amber-300 inline-flex items-center justify-center gap-1 transition cursor-pointer shrink-0"
                       >
                         <SkipForward className="w-3.5 h-3.5 shrink-0" />
                         <span>Qua lượt</span>
