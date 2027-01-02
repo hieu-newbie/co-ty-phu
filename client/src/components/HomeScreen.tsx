@@ -453,6 +453,22 @@ export function HomeScreen({
                   </form>
                 ) : (
                   <form onSubmit={handleJoinSubmit} className="space-y-4">
+                    {initialRoomCode.length === 6 &&
+                      roomCode === initialRoomCode && (
+                        <div
+                          data-testid="invite-link-prefill-badge"
+                          className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 px-3 py-2 text-xs font-bold text-emerald-200"
+                        >
+                          <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <span>
+                            Đã tự điền mã phòng{' '}
+                            <strong className="font-mono-pin text-white">
+                              {initialRoomCode}
+                            </strong>{' '}
+                            từ link mời!
+                          </span>
+                        </div>
+                      )}
                     <div>
                       <label
                         htmlFor="room-pin-input"

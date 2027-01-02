@@ -1,6 +1,8 @@
 import type {
   BoardTile,
   BuyableTile,
+  EmoteId,
+  EmoteOption,
   GameCard,
   Player,
   PlayerTokenId,
@@ -8,6 +10,7 @@ import type {
   PropertyColorGroup,
   PropertyOwnershipState,
   PropertyTile,
+  TurnTimeLimitSec,
 } from './types';
 
 // ============================================================================
@@ -26,9 +29,24 @@ export const GAME_CONFIG = {
   AUCTION_INITIAL_MS: 15000, // 15 giây mở phiên đấu giá
   AUCTION_RESET_MS: 8000, // Reset về 8 giây mỗi khi có người trả giá cao hơn
   AUCTION_MIN_STEP: 10, // Bước giá tối thiểu 10 triệu
+  DEFAULT_TURN_TIME_LIMIT_SEC: 45 as TurnTimeLimitSec, // Mặc định 45 giây / lượt
+  FAST_MODE_MAX_ROUNDS: 20, // Chơi nhanh: tối đa 20 vòng
+  FAST_MODE_DURATION_MS: 15 * 60 * 1000, // Chơi nhanh: tối đa 15 phút
   CURRENCY_UNIT: 'tr',
   CURRENCY_FULL_UNIT: 'triệu',
 } as const;
+
+export const EMOTE_OPTIONS: readonly EmoteOption[] = [
+  { id: 'laugh', emoji: '😄', label: 'Haha' },
+  { id: 'cry', emoji: '😭', label: 'Huhu' },
+  { id: 'clap', emoji: '👏', label: 'Hay quá' },
+  { id: 'angry', emoji: '😡', label: 'Cay quá' },
+  { id: 'rich', emoji: '🤑', label: 'Đại gia' },
+] as const;
+
+export function getEmoteOption(emoteId: EmoteId): EmoteOption {
+  return EMOTE_OPTIONS.find((e) => e.id === emoteId) ?? EMOTE_OPTIONS[0];
+}
 
 export function formatMoney(amount: number, compact = false): string {
   const formatted = amount.toLocaleString('vi-VN');

@@ -19,7 +19,12 @@ import {
   LocateFixed,
 } from 'lucide-react';
 import { BOARD_TILES } from '@shared/boardData';
-import type { GameRoom, Player, PlayerTokenId } from '@shared/types';
+import type {
+  GameRoom,
+  Player,
+  PlayerEmoteEvent,
+  PlayerTokenId,
+} from '@shared/types';
 import {
   disposeModel3DCache,
   preloadAvailableGlbModels,
@@ -45,8 +50,10 @@ import {
   updateRoadsideSignTexture,
 } from '../lib/threeBoardBuilders';
 import { DiceDisplay } from './DiceDisplay';
+import { EmoteFloatingBubble } from './EmoteQuickBar';
 import { Minimap2D } from './Minimap2D';
 import { TokenVectorIcon } from './TokenVectorIcon';
+import { TurnTimerBadge } from './TurnTimerBadge';
 
 interface Board3DViewportProps {
   room: GameRoom;
@@ -55,6 +62,7 @@ interface Board3DViewportProps {
   highlightedTileId: number | null;
   isRolling: boolean;
   smoothMode?: boolean;
+  activeEmotes: Record<string, PlayerEmoteEvent>;
   phaseLabel: string;
   onSelectTile: (tileId: number) => void;
   onFallbackTo2D: () => void;
@@ -128,6 +136,7 @@ export default function Board3DViewport({
   highlightedTileId,
   isRolling,
   smoothMode = false,
+  activeEmotes,
   phaseLabel,
   onSelectTile,
   onFallbackTo2D,
@@ -1151,12 +1160,17 @@ export default function Board3DViewport({
         >
           {activePlayer && (
             <span
-              className="w-5 h-5 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-white border-2 border-white/90 shrink-0 shadow"
+              className="relative w-5 h-5 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-white border-2 border-white/90 shrink-0 shadow"
               style={{
                 backgroundColor: activePlayer.color,
                 boxShadow: `0 0 10px ${activePlayer.color}88`,
               }}
             >
+              <EmoteFloatingBubble
+                emote={activeEmotes[activePlayer.id]}
+                size="sm"
+                positionClass="top-full mt-1.5 left-1/2"
+              />
               <TokenVectorIcon
                 tokenId={activePlayer.tokenId}
                 className="w-3 h-3 sm:w-3.5 sm:h-3.5"
@@ -1185,6 +1199,15 @@ export default function Board3DViewport({
               {activeTileOwner ? ` (${activeTileOwner.name})` : ''}
             </div>
           </div>
+
+          <TurnTimerBadge
+            deadlineAt={game.turnDeadlineAt}
+            durationMs={game.turnTimerDurationMs}
+            clockSyncedAt={game.clockSyncedAt}
+            isMyTurn={isMyTurn}
+            enableWarningTick
+            compact
+          />
 
           <div className="hidden xl:flex items-center gap-1.5 pl-2 ml-1 border-l border-white/10 text-[11px] font-extrabold">
             <span

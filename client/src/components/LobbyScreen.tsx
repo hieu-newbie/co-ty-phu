@@ -4,6 +4,7 @@ import {
   BookOpen,
   Bot,
   Check,
+  Clock,
   Copy,
   Crown,
   Gavel,
@@ -11,15 +12,25 @@ import {
   LogOut,
   Play,
   Plus,
+  QrCode,
   Scale,
+  Trophy,
   Users,
   Wifi,
   WifiOff,
   X,
+  Zap,
 } from 'lucide-react';
-import { PLAYER_TOKENS, getTokenOption } from '@shared/boardData';
-import type { GameRoom, PlayerTokenId, RuleMode } from '@shared/types';
+import { GAME_CONFIG, PLAYER_TOKENS, getTokenOption } from '@shared/boardData';
+import type {
+  GameMode,
+  GameRoom,
+  PlayerTokenId,
+  RuleMode,
+  TurnTimeLimitSec,
+} from '@shared/types';
 import { InstallAppButton, IosInstallBanner } from './InstallAppBanner';
+import { InviteQrModal } from './InviteQrModal';
 import { LobbyChat } from './LobbyChat';
 import { TokenVectorIcon } from './TokenVectorIcon';
 
@@ -35,6 +46,10 @@ interface LobbyScreenProps {
   onDismissIosHint: () => void;
   onSelectToken: (tokenId: PlayerTokenId) => void;
   onSelectRuleMode: (ruleMode: RuleMode) => void;
+  onUpdateRoomSettings: (settings: {
+    turnTimeLimitSec?: TurnTimeLimitSec;
+    gameMode?: GameMode;
+  }) => void;
   onAddBot: () => void;
   onRemoveBot: (botId: string) => void;
   onSendChat: (text: string) => void;
@@ -80,6 +95,7 @@ export function LobbyScreen({
   onDismissIosHint,
   onSelectToken,
   onSelectRuleMode,
+  onUpdateRoomSettings,
   onAddBot,
   onRemoveBot,
   onSendChat,
@@ -89,6 +105,16 @@ export function LobbyScreen({
 }: LobbyScreenProps) {
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
+
+  const inviteUrl = `${window.location.origin}${window.location.pathname}?room=${room.code}`;
+  const currentTurnLimit: TurnTimeLimitSec =
+    room.turnTimeLimitSec === 0 ||
+    room.turnTimeLimitSec === 30 ||
+    room.turnTimeLimitSec === 45
+      ? room.turnTimeLimitSec
+      : GAME_CONFIG.DEFAULT_TURN_TIME_LIMIT_SEC;
+  const currentGameMode: GameMode = room.gameMode === 'fast' ? 'fast' : 'classic';
 
   const me = room.players.find((p) => p.id === currentPlayerId);
   const host = room.players.find((p) => p.isHost);
@@ -110,8 +136,7 @@ export function LobbyScreen({
   };
 
   const handleCopyInviteLink = async () => {
-    const url = `${window.location.origin}${window.location.pathname}?room=${room.code}`;
-    const ok = await copyText(url);
+    const ok = await copyText(inviteUrl);
     if (ok) {
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2000);
@@ -206,20 +231,31 @@ export function LobbyScreen({
 
               <button
                 type="button"
+                data-testid="copy-invite-link-btn"
                 onClick={handleCopyInviteLink}
                 className="flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-white/10 hover:bg-white/15 text-slate-100 border border-white/15 transition cursor-pointer"
               >
                 {copiedLink ? (
                   <>
                     <Check className="w-4 h-4 text-emerald-400" />
-                    Đã copy link
+                    Đã copy link!
                   </>
                 ) : (
                   <>
                     <Link2 className="w-4 h-4" />
-                    Link mời
+                    Copy Link mời
                   </>
                 )}
+              </button>
+
+              <button
+                type="button"
+                data-testid="show-qr-btn"
+                onClick={() => setShowQrModal(true)}
+                className="flex-1 sm:flex-none min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-sm font-bold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/35 transition cursor-pointer"
+              >
+                <QrCode className="w-4 h-4 shrink-0" />
+                <span>Hiện mã QR</span>
               </button>
 
               <button
@@ -575,6 +611,140 @@ export function LobbyScreen({
                 </div>
               </div>
 
+              {/* Cài đặt Thời gian mỗi lượt (Turn Timer) & Kiểu kết thúc (Truyền thống / Chơi nhanh) */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pb-4 border-b border-white/10">
+                {/* Turn Timer: Tắt / 30 giây / 45 giây (mặc định) */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-slate-300">
+                      <Clock className="w-3.5 h-3.5 text-sky-400" />
+                      Thời gian mỗi lượt
+                    </span>
+                    <span className="text-[10.5px] text-slate-400">
+                      Hết giờ tự đánh giúp
+                    </span>
+                  </div>
+                  <div
+                    className="grid grid-cols-3 gap-1.5"
+                    role="radiogroup"
+                    aria-label="Giới hạn thời gian mỗi lượt"
+                  >
+                    {(
+                      [
+                        { value: 0, label: 'Tắt' },
+                        { value: 30, label: '30 giây' },
+                        { value: 45, label: '45 giây' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = currentTurnLimit === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          data-testid={`lobby-turn-timer-${opt.value}`}
+                          disabled={!me?.isHost || !isConnected}
+                          onClick={() =>
+                            onUpdateRoomSettings({ turnTimeLimitSec: opt.value })
+                          }
+                          className={`min-h-[42px] px-2 py-2 rounded-xl border text-xs font-extrabold transition flex flex-col items-center justify-center ${
+                            active
+                              ? 'bg-sky-500/20 border-sky-400/70 text-sky-100 shadow-sm'
+                              : me?.isHost
+                                ? 'bg-slate-950/45 border-white/10 text-slate-300 hover:border-white/25'
+                                : 'bg-slate-950/35 border-white/5 text-slate-500 opacity-50'
+                          } ${me?.isHost ? 'cursor-pointer' : 'cursor-default'}`}
+                        >
+                          <span>{opt.label}</span>
+                          {opt.value === 45 && (
+                            <span className="text-[9px] font-bold text-sky-300/90 leading-none mt-0.5">
+                              Mặc định
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Kiểu kết thúc: Truyền thống vs Chơi nhanh (20 vòng / 15 phút) */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-slate-300">
+                      <Zap className="w-3.5 h-3.5 text-fuchsia-400" />
+                      Kiểu kết thúc ván
+                    </span>
+                    <span className="text-[10.5px] text-slate-400">
+                      {currentGameMode === 'fast' ? '20 vòng / 15 phút' : 'Còn 1 người thắng'}
+                    </span>
+                  </div>
+                  <div
+                    className="grid grid-cols-2 gap-1.5"
+                    role="radiogroup"
+                    aria-label="Kiểu kết thúc ván đấu"
+                  >
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={currentGameMode === 'classic'}
+                      data-testid="lobby-game-mode-classic"
+                      disabled={!me?.isHost || !isConnected}
+                      onClick={() => onUpdateRoomSettings({ gameMode: 'classic' })}
+                      className={`min-h-[42px] text-left px-2.5 py-2 rounded-xl border transition ${
+                        currentGameMode === 'classic'
+                          ? 'bg-indigo-500/20 border-indigo-400/70 text-white shadow-sm'
+                          : me?.isHost
+                            ? 'bg-slate-950/45 border-white/10 text-slate-300 hover:border-white/25'
+                            : 'bg-slate-950/35 border-white/5 text-slate-500 opacity-50'
+                      } ${me?.isHost ? 'cursor-pointer' : 'cursor-default'}`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="inline-flex items-center gap-1 text-xs font-extrabold">
+                          <Trophy className="w-3 h-3 text-amber-400 shrink-0" />
+                          Truyền thống
+                        </span>
+                        {currentGameMode === 'classic' && (
+                          <Check className="w-3 h-3 text-indigo-300 shrink-0" />
+                        )}
+                      </div>
+                      <p className="text-[10px] text-slate-400 leading-tight mt-0.5">
+                        Đấu đến người cuối cùng
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={currentGameMode === 'fast'}
+                      data-testid="lobby-game-mode-fast"
+                      disabled={!me?.isHost || !isConnected}
+                      onClick={() => onUpdateRoomSettings({ gameMode: 'fast' })}
+                      className={`min-h-[42px] text-left px-2.5 py-2 rounded-xl border transition ${
+                        currentGameMode === 'fast'
+                          ? 'bg-fuchsia-500/20 border-fuchsia-400/70 text-white shadow-sm'
+                          : me?.isHost
+                            ? 'bg-slate-950/45 border-white/10 text-slate-300 hover:border-white/25'
+                            : 'bg-slate-950/35 border-white/5 text-slate-500 opacity-50'
+                      } ${me?.isHost ? 'cursor-pointer' : 'cursor-default'}`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="inline-flex items-center gap-1 text-xs font-extrabold">
+                          <Zap className="w-3 h-3 text-fuchsia-300 shrink-0" />
+                          Chơi nhanh
+                        </span>
+                        {currentGameMode === 'fast' && (
+                          <Check className="w-3 h-3 text-fuchsia-300 shrink-0" />
+                        )}
+                      </div>
+                      <p className="text-[10px] text-slate-400 leading-tight mt-0.5">
+                        20 vòng / 15 phút • Tính tài sản
+                      </p>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               {me?.isHost ? (
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
@@ -632,6 +802,22 @@ export function LobbyScreen({
           </div>
         </div>
       </div>
+
+      {showQrModal && (
+        <InviteQrModal
+          roomCode={room.code}
+          inviteUrl={inviteUrl}
+          copiedLink={copiedLink}
+          copiedCode={copiedCode}
+          onCopyLink={() => {
+            void handleCopyInviteLink();
+          }}
+          onCopyCode={() => {
+            void handleCopyCode();
+          }}
+          onClose={() => setShowQrModal(false)}
+        />
+      )}
     </div>
   );
 }

@@ -11,8 +11,13 @@ import {
   Siren,
   Zap,
 } from 'lucide-react';
-import { getTokenOption } from '@shared/boardData';
-import type { BoardTile, PlayerTokenId, PropertyColorGroup } from '@shared/types';
+import { getEmoteOption, getTokenOption } from '@shared/boardData';
+import type {
+  BoardTile,
+  EmoteId,
+  PlayerTokenId,
+  PropertyColorGroup,
+} from '@shared/types';
 import { TokenVectorIcon } from './TokenVectorIcon';
 
 export type BoardSide = 'corner' | 'bottom' | 'left' | 'top' | 'right';
@@ -24,6 +29,8 @@ export interface TileTokenItem {
   isMoving: boolean;
   stepTick: number;
   isTurnPlayer: boolean;
+  emoteEventId?: string;
+  emoteId?: EmoteId;
 }
 
 export interface TileFloatingDelta {
@@ -299,7 +306,8 @@ function areTokenListsEqual(
       a.color !== b.color ||
       a.isMoving !== b.isMoving ||
       a.stepTick !== b.stepTick ||
-      a.isTurnPlayer !== b.isTurnPlayer
+      a.isTurnPlayer !== b.isTurnPlayer ||
+      a.emoteEventId !== b.emoteEventId
     ) {
       return false;
     }
@@ -594,11 +602,14 @@ export const BoardTileCell = memo(function BoardTileCell({
                 '--token-glow': token.color,
               } as CSSProperties;
 
+              const emoteOpt =
+                p.emoteEventId && p.emoteId ? getEmoteOption(p.emoteId) : null;
+
               return (
                 <span
                   key={hopKey}
                   data-testid={`token-${p.id}`}
-                  className={`token-piece token-pin-3d will-change-transform rounded-full flex items-center justify-center text-white border-[1.5px] border-white ring-1 ring-slate-900/40 ${
+                  className={`relative token-piece token-pin-3d will-change-transform rounded-full flex items-center justify-center text-white border-[1.5px] border-white ring-1 ring-slate-900/40 ${
                     useTwoByTwoGrid
                       ? 'w-2.5 h-2.5 sm:w-[15px] sm:h-[15px] xl:w-[17px] xl:h-[17px]'
                       : 'w-3 h-3 sm:w-[18px] sm:h-[18px] xl:w-[20px] xl:h-[20px]'
@@ -607,6 +618,16 @@ export const BoardTileCell = memo(function BoardTileCell({
                   }`}
                   style={tokenStyle}
                 >
+                  {emoteOpt && (
+                    <span
+                      key={p.emoteEventId}
+                      data-testid={`token-emote-bubble-${p.id}`}
+                      aria-hidden="true"
+                      className="animate-emote-bubble pointer-events-none absolute -top-6 left-1/2 z-40 rounded-full bg-slate-950/95 border border-amber-300/70 px-1.5 py-0.5 text-xs sm:text-sm leading-none shadow-lg"
+                    >
+                      {emoteOpt.emoji}
+                    </span>
+                  )}
                   <TokenVectorIcon
                     tokenId={p.tokenId}
                     className={

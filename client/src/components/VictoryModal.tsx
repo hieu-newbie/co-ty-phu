@@ -1,4 +1,4 @@
-import { Crown, LogOut, RotateCcw, Trophy } from 'lucide-react';
+import { Crown, LogOut, RotateCcw, Timer, Trophy, Zap } from 'lucide-react';
 import {
   calculatePlayerNetWorth,
   formatMoney,
@@ -55,9 +55,26 @@ export function VictoryModal({
         {/* Hero Banner */}
         <div className="px-6 pt-3 pb-6 sm:py-6 bg-gradient-to-br from-indigo-950 via-slate-900 to-violet-950 border-b border-white/10 text-white text-center relative overflow-hidden shrink-0">
           <div className="sm:hidden w-10 h-1 rounded-full bg-white/25 mx-auto mb-3" />
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-300 text-xs font-extrabold uppercase tracking-wider mb-3">
-            <Trophy className="w-4 h-4" />
-            VÁN ĐẤU KẾT THÚC • LƯỢT #{game.turnNumber}
+          <div
+            data-testid="victory-reason-badge"
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-300 text-xs font-extrabold uppercase tracking-wider mb-3"
+          >
+            {game.finishReason === 'fast_rounds' ? (
+              <>
+                <Zap className="w-4 h-4" />
+                HẾT {game.maxRounds ?? 20} VÒNG CHƠI NHANH • XẾP HẠNG TÀI SẢN
+              </>
+            ) : game.finishReason === 'fast_time' ? (
+              <>
+                <Timer className="w-4 h-4" />
+                HẾT 15 PHÚT CHƠI NHANH • XẾP HẠNG TÀI SẢN
+              </>
+            ) : (
+              <>
+                <Trophy className="w-4 h-4" />
+                VÁN ĐẤU KẾT THÚC • LƯỢT #{game.turnNumber}
+              </>
+            )}
           </div>
 
           {winner && winnerToken ? (
@@ -144,8 +161,14 @@ export function VictoryModal({
                         <strong className="text-slate-200 font-mono-pin">
                           {formatMoney(stats.cash, true)}
                         </strong>{' '}
-                        • {stats.propertyCount} sổ đỏ • {stats.housesCount} nhà /{' '}
-                        {stats.hotelsCount} khách sạn
+                        • Đất & nhà:{' '}
+                        <strong className="text-sky-300 font-mono-pin">
+                          {formatMoney(
+                            stats.propertyValue + stats.buildingsValue,
+                            true
+                          )}
+                        </strong>{' '}
+                        ({stats.propertyCount} sổ đỏ, {stats.housesCount}N/{stats.hotelsCount}KS)
                       </div>
                     </div>
                   </div>

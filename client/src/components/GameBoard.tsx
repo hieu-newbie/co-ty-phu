@@ -37,8 +37,10 @@ import {
   formatMoney,
 } from '@shared/boardData';
 import type {
+  EmoteId,
   GameRoom,
   Player,
+  PlayerEmoteEvent,
   TurnPhase,
 } from '@shared/types';
 import {
@@ -59,6 +61,7 @@ import { AssetManagerContent, AssetManagerModal } from './AssetManagerModal';
 import { AuctionModal } from './AuctionModal';
 import { Board2DGrid } from './Board2DGrid';
 import type { TileFloatingDelta } from './BoardTileCell';
+import { EmoteQuickBar } from './EmoteQuickBar';
 import { GameLogPanel } from './GameLogPanel';
 import { LobbyChat } from './LobbyChat';
 import { PlayersPanel } from './PlayersPanel';
@@ -71,6 +74,7 @@ import {
   TradeIncomingModal,
   type TradeDraftPayload,
 } from './TradeModal';
+import { FastModeClockBadge, TurnTimerBadge } from './TurnTimerBadge';
 import { VictoryModal } from './VictoryModal';
 
 const Board3DViewport = lazy(() => import('./Board3DViewport'));
@@ -101,9 +105,11 @@ interface GameBoardProps {
   isConnected: boolean;
   soundEnabled: boolean;
   errorMessage: string | null;
+  activeEmotes: Record<string, PlayerEmoteEvent>;
   actions: GameActions;
   onToggleSound: () => void;
   onSendChat: (text: string) => void;
+  onSendEmote: (emoteId: EmoteId) => void;
   onLeaveRoom: () => void;
   onOpenRules: () => void;
 }
@@ -137,9 +143,11 @@ export function GameBoard({
   isConnected,
   soundEnabled,
   errorMessage,
+  activeEmotes,
   actions,
   onToggleSound,
   onSendChat,
+  onSendEmote,
   onLeaveRoom,
   onOpenRules,
 }: GameBoardProps) {
@@ -302,7 +310,7 @@ export function GameBoard({
 
     switch (latest.type) {
       case 'buy':
-        soundEngine.playCashDing();
+        soundEngine.playBuyProperty();
         if (!smoothModeRef.current) firePropertyBuyConfetti();
         break;
       case 'build':
@@ -332,7 +340,7 @@ export function GameBoard({
         break;
       case 'auction':
         if (latest.text.includes('thắng đấu giá')) {
-          soundEngine.playCashDing();
+          soundEngine.playBuyProperty();
           if (!smoothModeRef.current) firePropertyBuyConfetti();
         } else if (latest.text.includes('trả giá')) {
           soundEngine.playAuctionBid();
@@ -1083,10 +1091,10 @@ export function GameBoard({
   return (
     <div className="min-h-dvh desktop-viewport-shell flex flex-col pt-safe lg:pt-1.5 pb-20 pb-mobile-nav lg:pb-1.5 px-2 sm:px-3 lg:px-3 overflow-x-hidden touch-scroll">
       <div className="w-full max-w-[1600px] mx-auto flex-1 min-h-0 flex flex-col gap-2 sm:gap-2.5 lg:gap-1.5">
-        {/* Top Header gọn nhẹ: 2 hàng thoáng gọn trên Mobile & Tablet (<1024px) chống đè chữ, 1 hàng 46px trên Desktop */}
+        {/* Top Header gọn nhẹ: 2 hàng thoáng gọn trên Mobile & Tablet (<1024px) chống đè chữ, 1 hàng gọn trên Desktop */}
         <header
           data-testid="game-topbar"
-          className="shrink-0 bg-slate-900/90 backdrop-blur-sm rounded-2xl shadow-xl border border-white/10 px-2 sm:px-3 py-1.5 lg:h-[46px] lg:px-3.5 lg:py-1 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-2 gap-y-1.5"
+          className="shrink-0 bg-slate-900/90 backdrop-blur-sm rounded-2xl shadow-xl border border-white/10 px-2 sm:px-3 py-1.5 lg:min-h-[46px] lg:px-3 lg:py-1 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-2 gap-y-1.5"
         >
           {/* Hàng 1 trái (<1024px) / Đầu thanh (Desktop): Mã phòng + Tiêu đề */}
           <div className="order-1 flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
@@ -1104,9 +1112,9 @@ export function GameBoard({
           {/* Hàng 2 (Mobile & Tablet <1024px, chiếm trọn bề ngang để Trực tuyến và Ví bạn không bao giờ đè nhau) / Giữa thanh (Desktop >=1024px) */}
           <div
             data-testid="topbar-meta-row"
-            className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 min-w-0 flex flex-wrap items-center justify-between lg:justify-start gap-x-3 gap-y-1 pt-1.5 lg:pt-0 border-t border-white/10 lg:border-t-0"
+            className="order-3 lg:order-2 w-full lg:w-auto lg:flex-1 min-w-0 flex flex-wrap lg:flex-nowrap items-center justify-between lg:justify-start gap-x-2 lg:gap-x-1.5 gap-y-1 pt-1.5 lg:pt-0 border-t border-white/10 lg:border-t-0"
           >
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
+            <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 min-w-0">
               <span
                 data-testid="topbar-turn-badge"
                 className="text-[10px] sm:text-[11px] font-bold px-1.5 sm:px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 shrink-0 whitespace-nowrap"
@@ -1128,8 +1136,17 @@ export function GameBoard({
               >
                 {isIntlRule ? 'Luật: Quốc Tế' : 'Luật: Việt Nam'}
               </span>
+              {room.gameMode === 'fast' && (
+                <FastModeClockBadge
+                  roundNumber={game.roundNumber ?? 1}
+                  maxRounds={game.maxRounds ?? GAME_CONFIG.FAST_MODE_MAX_ROUNDS}
+                  gameEndsAt={game.gameEndsAt ?? null}
+                  clockSyncedAt={game.clockSyncedAt}
+                />
+              )}
               <span
                 data-testid="topbar-connection-status"
+                title={isConnected ? 'Đang trực tuyến' : 'Đang kết nối lại...'}
                 className={`inline-flex items-center gap-1 text-xs font-semibold shrink-0 whitespace-nowrap ${
                   isConnected ? 'text-emerald-400' : 'text-amber-400'
                 }`}
@@ -1139,7 +1156,13 @@ export function GameBoard({
                 ) : (
                   <WifiOff className="w-3.5 h-3.5 shrink-0 animate-pulse" />
                 )}
-                <span className="hidden sm:inline">
+                <span
+                  className={
+                    room.gameMode === 'fast'
+                      ? 'hidden sm:inline lg:hidden 2xl:inline'
+                      : 'hidden sm:inline'
+                  }
+                >
                   {isConnected ? 'Trực tuyến' : 'Kết nối lại...'}
                 </span>
               </span>
@@ -1334,6 +1357,7 @@ export function GameBoard({
                     highlightedTileId={highlightedTileId}
                     isRolling={game.turnPhase === 'MOVING'}
                     smoothMode={smoothMode}
+                    activeEmotes={activeEmotes}
                     phaseLabel={getPhaseLabel(game.turnPhase)}
                     onSelectTile={handleSelectTile}
                     onFallbackTo2D={handleFallbackTo2D}
@@ -1358,6 +1382,10 @@ export function GameBoard({
                 communityChestDeckCount={game.communityChestDeck.length}
                 highlightedTileId={highlightedTileId}
                 floatingByTile={floatingByTile}
+                activeEmotes={activeEmotes}
+                turnDeadlineAt={game.turnDeadlineAt}
+                turnTimerDurationMs={game.turnTimerDurationMs}
+                clockSyncedAt={game.clockSyncedAt}
                 smoothMode={smoothMode}
                 onSelectTile={handleSelectTile}
                 actionPanelNode={desktopActionPanel}
@@ -1366,15 +1394,29 @@ export function GameBoard({
 
             {/* Mobile Thumb-Friendly Action Dock (< sm) */}
             <div className="sm:hidden bg-slate-900/90 rounded-2xl border border-white/10 p-3 shadow-xl space-y-2.5">
-              <div className="flex items-center justify-between text-xs text-slate-400">
-                <span>
+              <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
+                <span className="truncate">
                   Lượt của <strong className="text-white">{activePlayer?.name}</strong>
                 </span>
-                <span className="font-semibold text-indigo-300">
-                  {getPhaseLabel(game.turnPhase)}
-                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <TurnTimerBadge
+                    deadlineAt={game.turnDeadlineAt}
+                    durationMs={game.turnTimerDurationMs}
+                    clockSyncedAt={game.clockSyncedAt}
+                    isMyTurn={isMyTurn}
+                    compact
+                  />
+                  <span className="font-semibold text-indigo-300">
+                    {getPhaseLabel(game.turnPhase)}
+                  </span>
+                </div>
               </div>
               {renderActionPanel(true)}
+              <EmoteQuickBar
+                disabled={!isConnected}
+                compact
+                onSendEmote={onSendEmote}
+              />
 
               {latestLog && (
                 <button
@@ -1464,6 +1506,7 @@ export function GameBoard({
               myOwnedCount={myOwnedCount}
               canOpenTrade={canOpenTrade}
               floatingByPlayer={floatingByPlayer}
+              activeEmotes={activeEmotes}
               onSelectTile={handleSelectTile}
               onOpenAssets={handleOpenAssets}
               onOpenTrade={openTradeWith}
@@ -1549,11 +1592,18 @@ export function GameBoard({
               myOwnedCount={myOwnedCount}
               canOpenTrade={canOpenTrade}
               floatingByPlayer={floatingByPlayer}
+              activeEmotes={activeEmotes}
               onSelectTile={handleSelectTile}
               onOpenAssets={handleOpenAssets}
               onOpenTrade={openTradeWith}
               onConvertDisconnectedToBot={actions.onConvertDisconnectedToBot}
               onSkipDisconnectedTurn={actions.onSkipDisconnectedTurn}
+            />
+
+            {/* Thanh thả Emote nhanh đồng bộ Realtime (bong bóng 3 giây trên avatar) */}
+            <EmoteQuickBar
+              disabled={!isConnected}
+              onSendEmote={onSendEmote}
             />
 
             {/* Khung dưới dạng 2 Tab: Chat | Nhật ký */}

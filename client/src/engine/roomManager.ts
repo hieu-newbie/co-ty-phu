@@ -5,12 +5,14 @@ import {
 } from '@shared/boardData';
 import type {
   ChatMessage,
+  GameMode,
   GameRoom,
   Player,
   PlayerTokenId,
   RoomActionResponse,
   RuleMode,
   SimpleActionResponse,
+  TurnTimeLimitSec,
 } from '@shared/types';
 import { GameEngine } from './gameEngine';
 import { randomInt, randomUUID } from './random';
@@ -49,6 +51,15 @@ function isValidTokenId(tokenId: string): tokenId is PlayerTokenId {
 
 function normalizeRuleMode(mode?: string): RuleMode {
   return mode === 'INTL' ? 'INTL' : 'VN';
+}
+
+function normalizeTurnTimeLimit(sec?: number): TurnTimeLimitSec {
+  if (sec === 0 || sec === 30 || sec === 45) return sec;
+  return GAME_CONFIG.DEFAULT_TURN_TIME_LIMIT_SEC;
+}
+
+function normalizeGameMode(mode?: string): GameMode {
+  return mode === 'fast' ? 'fast' : 'classic';
 }
 
 /**
@@ -174,6 +185,8 @@ export class HostRoomManager {
   public restoreHostRoom(room: GameRoom, hostPeerKey: string): GameRoom {
     const cloned: GameRoom = JSON.parse(JSON.stringify(room)) as GameRoom;
     cloned.ruleMode = normalizeRuleMode(cloned.ruleMode);
+    cloned.turnTimeLimitSec = normalizeTurnTimeLimit(cloned.turnTimeLimitSec);
+    cloned.gameMode = normalizeGameMode(cloned.gameMode);
     cloned.stateVersion =
       typeof cloned.stateVersion === 'number' && cloned.stateVersion >= 1
         ? cloned.stateVersion
@@ -219,6 +232,8 @@ export class HostRoomManager {
   } | null {
     const cloned: GameRoom = JSON.parse(JSON.stringify(snapshotRoom)) as GameRoom;
     cloned.ruleMode = normalizeRuleMode(cloned.ruleMode);
+    cloned.turnTimeLimitSec = normalizeTurnTimeLimit(cloned.turnTimeLimitSec);
+    cloned.gameMode = normalizeGameMode(cloned.gameMode);
     const oldHost =
       cloned.players.find(
         (p) => p.id === cloned.hostId || p.isHost
@@ -393,6 +408,8 @@ export class HostRoomManager {
       hostId: playerId,
       hostEpoch: 1,
       ruleMode: safeRuleMode,
+      turnTimeLimitSec: GAME_CONFIG.DEFAULT_TURN_TIME_LIMIT_SEC,
+      gameMode: 'classic',
       maxPlayers: GAME_CONFIG.MAX_PLAYERS,
       minPlayers: GAME_CONFIG.MIN_PLAYERS,
       createdAt: now,
@@ -878,6 +895,102 @@ export class HostRoomManager {
     const systemMessage = this.createSystemMessage(
       room.code,
       `Chủ phòng đã chuyển chế độ sang ${label}.`
+    );
+    this.appendChatMessage(room, systemMessage);
+
+    return { response: { ok: true }, room, systemMessage };
+  }
+
+  /** Chủ phòng cấu hình thời gian mỗi lượt (0/30/45s) & chế độ Chơi nhanh / Truyền thống tại sảnh chờ */
+  public setRoomSettings(
+    rawRoomCode: string,
+    requesterId: string,
+    settings: {
+      ruleMode?: RuleMode;
+      turnTimeLimitSec?: TurnTimeLimitSec;
+      gameMode?: GameMode;
+    }
+  ): {
+    response: SimpleActionResponse;
+    room?: GameRoom;
+    systemMessage?: ChatMessage;
+  } {
+    const roomCode = normalizeRoomCode(rawRoomCode);
+    const room = this.rooms.get(roomCode);
+    if (!room) {
+      return {
+        response: {
+          ok: false,
+          code: 'ROOM_NOT_FOUND',
+          message: 'Phòng không tồn tại.',
+        },
+      };
+    }
+
+    const caller = room.players.find((p) => p.id === requesterId);
+    if (!caller || !caller.isHost) {
+      return {
+        response: {
+          ok: false,
+          code: 'NOT_HOST',
+          message: 'Chỉ chủ phòng mới có quyền thay đổi cài đặt phòng.',
+        },
+      };
+    }
+
+    if (room.status !== 'waiting') {
+      return {
+        response: {
+          ok: false,
+          code: 'GAME_ALREADY_STARTED',
+          message: 'Không thể đổi cài đặt khi ván đấu đã bắt đầu.',
+        },
+      };
+    }
+
+    const changes: string[] = [];
+
+    if (settings.ruleMode !== undefined) {
+      const nextRule = normalizeRuleMode(settings.ruleMode);
+      if (room.ruleMode !== nextRule) {
+        room.ruleMode = nextRule;
+        changes.push(
+          nextRule === 'INTL' ? 'Luật Quốc Tế' : 'Luật Việt Nam'
+        );
+      }
+    }
+
+    if (settings.turnTimeLimitSec !== undefined) {
+      const nextLimit = normalizeTurnTimeLimit(settings.turnTimeLimitSec);
+      if (room.turnTimeLimitSec !== nextLimit) {
+        room.turnTimeLimitSec = nextLimit;
+        changes.push(
+          nextLimit === 0
+            ? 'Tắt giới hạn thời gian lượt'
+            : `Thời gian mỗi lượt: ${nextLimit} giây`
+        );
+      }
+    }
+
+    if (settings.gameMode !== undefined) {
+      const nextMode = normalizeGameMode(settings.gameMode);
+      if (room.gameMode !== nextMode) {
+        room.gameMode = nextMode;
+        changes.push(
+          nextMode === 'fast'
+            ? 'Chế độ Chơi nhanh (20 vòng / 15 phút)'
+            : 'Chế độ Truyền thống'
+        );
+      }
+    }
+
+    if (changes.length === 0) {
+      return { response: { ok: true }, room };
+    }
+
+    const systemMessage = this.createSystemMessage(
+      room.code,
+      `⚙️ Chủ phòng đã cập nhật: ${changes.join(' • ')}.`
     );
     this.appendChatMessage(room, systemMessage);
 

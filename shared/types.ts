@@ -297,11 +297,51 @@ export type RoomStatus = 'waiting' | 'playing' | 'finished';
 /** Chế độ luật chơi: 'VN' = Luật Việt Nam (được bỏ qua không mua), 'INTL' = Luật Quốc Tế (bắt buộc mua hoặc đấu giá) */
 export type RuleMode = 'VN' | 'INTL';
 
+/** Giới hạn thời gian mỗi lượt (giây): 0 = Tắt, 30s, hoặc 45s (mặc định) */
+export type TurnTimeLimitSec = 0 | 30 | 45;
+
+/** Kiểu kết thúc ván: 'classic' = Truyền thống (còn 1 người), 'fast' = Chơi nhanh (20 vòng hoặc 15 phút) */
+export type GameMode = 'classic' | 'fast';
+
+/** Lý do kết thúc ván đấu */
+export type GameFinishReason = 'last_standing' | 'fast_rounds' | 'fast_time';
+
+/** 5 biểu cảm nhanh (Emote) đồng bộ qua Supabase Broadcast */
+export type EmoteId = 'laugh' | 'cry' | 'clap' | 'angry' | 'rich';
+
+export interface EmoteOption {
+  id: EmoteId;
+  emoji: string;
+  label: string;
+}
+
+export interface PlayerEmoteEvent {
+  id: string;
+  roomCode: string;
+  playerId: string;
+  emoteId: EmoteId;
+  timestamp: number;
+}
+
 export interface GameState {
   startedAt: number;
   turnOrder: string[];
   currentTurnIndex: number;
   turnNumber: number;
+  /** Số vòng hiện tại (bắt đầu từ 1, tăng khi hết 1 lượt toàn bộ người chơi) */
+  roundNumber?: number;
+  /** Giới hạn số vòng ở Chế độ Chơi nhanh (20 vòng; null nếu Truyền thống) */
+  maxRounds?: number | null;
+  /** Mốc hết giờ Chế độ Chơi nhanh (startedAt + 15 phút; null nếu Truyền thống) */
+  gameEndsAt?: number | null;
+  /** Lý do kết thúc ván đấu */
+  finishReason?: GameFinishReason | null;
+  /** Turn Timer: mốc hết giờ của bước hiện tại (epoch ms phía Host) */
+  turnDeadlineAt?: number | null;
+  /** Turn Timer: tổng thời lượng đồng hồ hiện tại (ms) để vẽ thanh tiến độ */
+  turnTimerDurationMs?: number | null;
+  /** Thời điểm phía Host đồng bộ đồng hồ (giảm lệch đồng hồ giữa các máy) */
+  clockSyncedAt?: number;
   turnPhase: TurnPhase;
   doublesCount: number; // Số lần tung đôi liên tiếp trong lượt hiện tại (0..3)
   hasExtraTurn: boolean; // Có được tung thêm lượt do tung đôi không
@@ -332,6 +372,10 @@ export interface GameRoom {
   hostEpoch?: number;
   /** Chế độ luật chơi của phòng ('VN' mặc định | 'INTL' chuẩn quốc tế có đấu giá) */
   ruleMode: RuleMode;
+  /** Giới hạn thời gian mỗi lượt (0 = Tắt, 30s, 45s — mặc định 45s) */
+  turnTimeLimitSec?: TurnTimeLimitSec;
+  /** Kiểu kết thúc ván ('classic' Truyền thống | 'fast' Chơi nhanh 20 vòng / 15 phút) */
+  gameMode?: GameMode;
   maxPlayers: number;
   minPlayers: number;
   createdAt: number;
@@ -434,6 +478,16 @@ export interface RemoveBotPayload extends RoomControlPayload {
 
 export interface SetRuleModePayload extends RoomControlPayload {
   ruleMode: RuleMode;
+}
+
+export interface SetRoomSettingsPayload extends RoomControlPayload {
+  ruleMode?: RuleMode;
+  turnTimeLimitSec?: TurnTimeLimitSec;
+  gameMode?: GameMode;
+}
+
+export interface SendEmotePayload extends RoomControlPayload {
+  emoteId: EmoteId;
 }
 
 export interface HostPlayerInterventionPayload extends RoomControlPayload {

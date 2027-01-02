@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import type {
+  EmoteId,
+  GameMode,
   GameRoom,
+  PlayerEmoteEvent,
   PlayerTokenId,
   RuleMode,
   SimpleActionResponse,
+  TurnTimeLimitSec,
 } from '@shared/types';
 import { GameBoard, type GameActions } from './components/GameBoard';
 import { HomeScreen } from './components/HomeScreen';
@@ -72,6 +76,21 @@ export function App() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showRulesModal, setShowRulesModal] = useState(false);
+  const [activeEmotes, setActiveEmotes] = useState<
+    Record<string, PlayerEmoteEvent>
+  >({});
+
+  const emoteTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
+    new Map()
+  );
+
+  useEffect(() => {
+    const timers = emoteTimersRef.current;
+    return () => {
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+    };
+  }, []);
 
   const openRulesModal = useCallback(() => setShowRulesModal(true), []);
   const closeRulesModal = useCallback(() => setShowRulesModal(false), []);
@@ -129,6 +148,22 @@ export function App() {
           };
         });
       },
+      onEmoteReceived: (emote) => {
+        soundEngine.playEmote(emote.emoteId);
+        setActiveEmotes((prev) => ({ ...prev, [emote.playerId]: emote }));
+        const prevTimer = emoteTimersRef.current.get(emote.playerId);
+        if (prevTimer) clearTimeout(prevTimer);
+        const timer = setTimeout(() => {
+          emoteTimersRef.current.delete(emote.playerId);
+          setActiveEmotes((prev) => {
+            if (prev[emote.playerId]?.id !== emote.id) return prev;
+            const next = { ...prev };
+            delete next[emote.playerId];
+            return next;
+          });
+        }, 3000);
+        emoteTimersRef.current.set(emote.playerId, timer);
+      },
       onGameStarted: (startedRoom) => {
         setRoom(startedRoom);
         setIsStarting(false);
@@ -183,7 +218,13 @@ export function App() {
         const tabSession = loadTabSession();
         const localSession = loadLocalSession();
 
-        if (tabSession) {
+        // Nếu người dùng mở trực tiếp link mời `?room=XXXXXX` cho một phòng khác -> ưu tiên vào tab Vào phòng điền sẵn PIN
+        if (
+          initialRoomCode.length === 6 &&
+          tabSession?.roomCode !== initialRoomCode
+        ) {
+          candidate = null;
+        } else if (tabSession) {
           candidate = tabSession;
         } else if (localSession && !initialRoomCode) {
           const usedByAnotherTab = await isSessionActiveInOtherTab(localSession);
@@ -390,6 +431,20 @@ export function App() {
       .then(handleActionResponse);
   };
 
+  const handleUpdateRoomSettingsInLobby = (settings: {
+    turnTimeLimitSec?: TurnTimeLimitSec;
+    gameMode?: GameMode;
+  }) => {
+    if (!room || !playerId) return;
+    void realtimeClient
+      .emitAction('room:setSettings', {
+        roomCode: room.code,
+        playerId,
+        ...settings,
+      })
+      .then(handleActionResponse);
+  };
+
   const roomCode = room?.code ?? null;
 
   const handleSendChat = useCallback(
@@ -400,6 +455,14 @@ export function App() {
         .then(handleActionResponse);
     },
     [roomCode, playerId, handleActionResponse]
+  );
+
+  const handleSendEmote = useCallback(
+    (emoteId: EmoteId) => {
+      if (!roomCode || !playerId) return;
+      realtimeClient.sendEmote(roomCode, playerId, emoteId);
+    },
+    [roomCode, playerId]
   );
 
   const handleStartGame = () => {
@@ -632,6 +695,7 @@ export function App() {
           onDismissIosHint={pwaInstall.dismissIos}
           onSelectToken={handleSelectTokenInLobby}
           onSelectRuleMode={handleSelectRuleModeInLobby}
+          onUpdateRoomSettings={handleUpdateRoomSettingsInLobby}
           onAddBot={handleAddBot}
           onRemoveBot={handleRemoveBot}
           onSendChat={handleSendChat}
@@ -646,9 +710,11 @@ export function App() {
           isConnected={isConnected}
           soundEnabled={soundEnabled}
           errorMessage={errorMessage}
+          activeEmotes={activeEmotes}
           actions={gameActions}
           onToggleSound={handleToggleSound}
           onSendChat={handleSendChat}
+          onSendEmote={handleSendEmote}
           onLeaveRoom={handleLeaveRoom}
           onOpenRules={openRulesModal}
         />

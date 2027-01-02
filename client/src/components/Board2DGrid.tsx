@@ -13,6 +13,7 @@ import type {
   DiceRollResult,
   MoveInfo,
   Player,
+  PlayerEmoteEvent,
   PropertyOwnershipState,
   TurnPhase,
 } from '@shared/types';
@@ -26,7 +27,9 @@ import {
   type TileTokenItem,
 } from './BoardTileCell';
 import { DiceDisplay } from './DiceDisplay';
+import { EmoteFloatingBubble } from './EmoteQuickBar';
 import { TokenVectorIcon } from './TokenVectorIcon';
+import { TurnTimerBadge } from './TurnTimerBadge';
 
 // Tính sẵn vị trí lưới 11x11 cho 40 ô cờ một lần duy nhất ngoài vòng render
 const TILE_GRID_POSITIONS = BOARD_TILES.map((tile) =>
@@ -103,6 +106,10 @@ export interface Board2DGridProps {
   communityChestDeckCount: number;
   highlightedTileId: number | null;
   floatingByTile: Map<number, TileFloatingDelta>;
+  activeEmotes: Record<string, PlayerEmoteEvent>;
+  turnDeadlineAt?: number | null;
+  turnTimerDurationMs?: number | null;
+  clockSyncedAt?: number;
   smoothMode: boolean;
   onSelectTile: (tileId: number) => void;
   actionPanelNode: ReactNode;
@@ -130,6 +137,10 @@ export const Board2DGrid = memo(function Board2DGrid({
   communityChestDeckCount,
   highlightedTileId,
   floatingByTile,
+  activeEmotes,
+  turnDeadlineAt,
+  turnTimerDurationMs,
+  clockSyncedAt,
   smoothMode,
   onSelectTile,
   actionPanelNode,
@@ -242,6 +253,7 @@ export const Board2DGrid = memo(function Board2DGrid({
       if (p.isBankrupt) continue;
       const isMoving = animPosition?.playerId === p.id;
       const tileId = isMoving ? animPosition.tileId : p.position;
+      const pEmote = activeEmotes[p.id];
       const item: TileTokenItem = {
         id: p.id,
         tokenId: p.tokenId,
@@ -249,6 +261,8 @@ export const Board2DGrid = memo(function Board2DGrid({
         isMoving,
         stepTick: isMoving ? animPosition.stepTick : 0,
         isTurnPlayer: p.id === turnPlayerId,
+        emoteEventId: pEmote?.id,
+        emoteId: pEmote?.emoteId,
       };
       const existing = map.get(tileId);
       if (existing) {
@@ -258,7 +272,7 @@ export const Board2DGrid = memo(function Board2DGrid({
       }
     }
     return map;
-  }, [players, animPosition, activePlayer?.id]);
+  }, [players, animPosition, activePlayer?.id, activeEmotes]);
 
   const activeStandingTileId = activePlayer
     ? animPosition?.playerId === activePlayer.id
@@ -339,38 +353,54 @@ export const Board2DGrid = memo(function Board2DGrid({
               <span className="font-mono-pin">{chanceDeckCount}</span>
             </div>
 
-            <div className="min-w-0 flex-1 max-w-[260px] flex items-center justify-center gap-1.5 sm:gap-2 bg-slate-950/75 border border-emerald-300/20 rounded-xl px-2 sm:px-3 py-1 sm:py-1.5">
-              {activePlayer && (
-                <span
-                  className="w-5 h-5 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-white border-2 border-white/90 shrink-0"
-                  style={{ backgroundColor: activePlayer.color }}
-                >
-                  <TokenVectorIcon
-                    tokenId={activePlayer.tokenId}
-                    className="w-3 h-3 sm:w-3.5 sm:h-3.5"
-                  />
-                </span>
-              )}
-              <div className="min-w-0 text-left">
-                <div className="flex items-center gap-1">
-                  <span className="text-[11px] sm:text-xs font-extrabold text-white truncate">
-                    {activePlayer?.name ?? '...'}
+            <div className="min-w-0 flex-1 max-w-[320px] flex items-center justify-between gap-1.5 sm:gap-2 bg-slate-950/75 border border-emerald-300/20 rounded-xl px-2 sm:px-3 py-1 sm:py-1.5">
+              <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                {activePlayer && (
+                  <span
+                    className="relative w-5 h-5 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-white border-2 border-white/90 shrink-0"
+                    style={{ backgroundColor: activePlayer.color }}
+                  >
+                    <EmoteFloatingBubble
+                      emote={activeEmotes[activePlayer.id]}
+                      size="sm"
+                      positionClass="top-full mt-1.5 left-1/2"
+                    />
+                    <TokenVectorIcon
+                      tokenId={activePlayer.tokenId}
+                      className="w-3 h-3 sm:w-3.5 sm:h-3.5"
+                    />
                   </span>
-                  {activePlayer?.isBot && (
-                    <span className="text-[8px] sm:text-[9px] font-extrabold uppercase px-1 py-0.5 rounded bg-violet-500/45 text-violet-100 shrink-0">
-                      BOT
+                )}
+                <div className="min-w-0 text-left">
+                  <div className="flex items-center gap-1">
+                    <span className="text-[11px] sm:text-xs font-extrabold text-white truncate">
+                      {activePlayer?.name ?? '...'}
                     </span>
-                  )}
-                  {isMyTurn && (
-                    <span className="text-[8px] sm:text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 shrink-0">
-                      Lượt bạn
-                    </span>
-                  )}
-                </div>
-                <div className="text-[9px] sm:text-[10.5px] text-emerald-200/75 truncate leading-tight">
-                  {phaseLabel}
+                    {activePlayer?.isBot && (
+                      <span className="text-[8px] sm:text-[9px] font-extrabold uppercase px-1 py-0.5 rounded bg-violet-500/45 text-violet-100 shrink-0">
+                        BOT
+                      </span>
+                    )}
+                    {isMyTurn && (
+                      <span className="text-[8px] sm:text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 shrink-0">
+                        Lượt bạn
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[9px] sm:text-[10.5px] text-emerald-200/75 truncate leading-tight">
+                    {phaseLabel}
+                  </div>
                 </div>
               </div>
+
+              <TurnTimerBadge
+                deadlineAt={turnDeadlineAt}
+                durationMs={turnTimerDurationMs}
+                clockSyncedAt={clockSyncedAt}
+                isMyTurn={isMyTurn}
+                enableWarningTick
+                compact
+              />
             </div>
 
             <div

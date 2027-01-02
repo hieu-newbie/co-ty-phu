@@ -4,6 +4,7 @@ import {
   COLOR_GROUP_META,
   COMMUNITY_CHEST_CARDS,
   GAME_CONFIG,
+  calculatePlayerNetWorth,
   getColorGroupTiles,
   getHouseSellValue,
   getTokenOption,
@@ -15,6 +16,7 @@ import type {
   BuyableTile,
   CardDeckType,
   GameCard,
+  GameFinishReason,
   GameLogEntry,
   GameLogType,
   GameRoom,
@@ -44,13 +46,43 @@ const CHEST_MAP = new Map<string, GameCard>(
 
 export class GameEngine {
   private readonly phaseTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly turnTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly turnTimerPhaseKeys = new Map<string, string>();
+  private readonly fastModeTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly diceRoller: DiceRollerFn;
 
   constructor(diceRoller: DiceRollerFn = rollFairDice) {
     this.diceRoller = diceRoller;
   }
 
+  public cancelTurnTimer(roomCode: string): void {
+    const timer = this.turnTimers.get(roomCode);
+    if (timer) {
+      clearTimeout(timer);
+      this.turnTimers.delete(roomCode);
+    }
+    this.turnTimerPhaseKeys.delete(roomCode);
+  }
+
+  public cancelFastModeTimer(roomCode: string): void {
+    const timer = this.fastModeTimers.get(roomCode);
+    if (timer) {
+      clearTimeout(timer);
+      this.fastModeTimers.delete(roomCode);
+    }
+  }
+
   public cancelRoomTimer(roomCode: string): void {
+    const timer = this.phaseTimers.get(roomCode);
+    if (timer) {
+      clearTimeout(timer);
+      this.phaseTimers.delete(roomCode);
+    }
+    this.cancelTurnTimer(roomCode);
+    this.cancelFastModeTimer(roomCode);
+  }
+
+  private cancelPhaseTimerOnly(roomCode: string): void {
     const timer = this.phaseTimers.get(roomCode);
     if (timer) {
       clearTimeout(timer);
@@ -63,7 +95,7 @@ export class GameEngine {
     delayMs: number,
     fn: () => void
   ): void {
-    this.cancelRoomTimer(roomCode);
+    this.cancelPhaseTimerOnly(roomCode);
     const timer = setTimeout(() => {
       this.phaseTimers.delete(roomCode);
       fn();
@@ -74,12 +106,21 @@ export class GameEngine {
   public createInitialGameState(room: GameRoom): GameState {
     const turnOrder = shuffleArray(room.players.map((p) => p.id));
     const firstPlayer = room.players.find((p) => p.id === turnOrder[0]);
+    const now = Date.now();
+    const isFastMode = room.gameMode === 'fast';
 
     const state: GameState = {
-      startedAt: Date.now(),
+      startedAt: now,
       turnOrder,
       currentTurnIndex: 0,
       turnNumber: 1,
+      roundNumber: 1,
+      maxRounds: isFastMode ? GAME_CONFIG.FAST_MODE_MAX_ROUNDS : null,
+      gameEndsAt: isFastMode ? now + GAME_CONFIG.FAST_MODE_DURATION_MS : null,
+      finishReason: null,
+      turnDeadlineAt: null,
+      turnTimerDurationMs: null,
+      clockSyncedAt: now,
       turnPhase: 'WAITING_ROLL',
       doublesCount: 0,
       hasExtraTurn: false,
@@ -100,10 +141,13 @@ export class GameEngine {
       logs: [],
     };
 
+    const modeHint = isFastMode
+      ? ` Chế độ Chơi nhanh (${GAME_CONFIG.FAST_MODE_MAX_ROUNDS} vòng hoặc 15 phút).`
+      : '';
     this.pushLog(
       state,
       'system',
-      `Ván đấu bắt đầu! Mỗi người nhận ${GAME_CONFIG.STARTING_MONEY.toLocaleString('vi-VN')} triệu tiền vốn.`
+      `Ván đấu bắt đầu! Mỗi người nhận ${GAME_CONFIG.STARTING_MONEY.toLocaleString('vi-VN')} triệu tiền vốn.${modeHint}`
     );
     if (firstPlayer) {
       this.pushLog(
@@ -115,6 +159,306 @@ export class GameEngine {
     }
 
     return state;
+  }
+
+  /**
+   * Đồng bộ bộ đếm thời gian cấp phòng (Turn Timer 30s/45s & đồng hồ 15 phút Chế độ Chơi nhanh).
+   * Host gọi trước khi broadcast state để đồng bộ chính xác deadline tới mọi máy.
+   */
+  public syncMatchTimers(
+    room: GameRoom,
+    onAsyncUpdate: (updatedRoom: GameRoom) => void
+  ): void {
+    const game = room.gameState;
+    if (room.status !== 'playing' || !game) {
+      this.cancelTurnTimer(room.code);
+      this.cancelFastModeTimer(room.code);
+      if (game) {
+        game.turnDeadlineAt = null;
+        game.turnTimerDurationMs = null;
+      }
+      return;
+    }
+
+    const now = Date.now();
+    game.clockSyncedAt = now;
+
+    // 1. Đồng hồ 15 phút của Chế độ Chơi nhanh (Fast Mode)
+    if (room.gameMode === 'fast' && game.gameEndsAt) {
+      const remainingFastMs = game.gameEndsAt - now;
+      if (remainingFastMs <= 0) {
+        this.finishFastModeGame(room, 'fast_time');
+        return;
+      }
+      if (!this.fastModeTimers.has(room.code)) {
+        const fastTimer = setTimeout(() => {
+          this.fastModeTimers.delete(room.code);
+          if (room.status !== 'playing' || !room.gameState) return;
+          this.finishFastModeGame(room, 'fast_time');
+          onAsyncUpdate(room);
+        }, remainingFastMs);
+        this.fastModeTimers.set(room.code, fastTimer);
+      }
+    } else {
+      this.cancelFastModeTimer(room.code);
+    }
+
+    // 2. Đồng hồ đếm ngược mỗi lượt (Turn Timer: 0 = Tắt | 30s | 45s mặc định)
+    const limitSec =
+      room.turnTimeLimitSec === 0 ||
+      room.turnTimeLimitSec === 30 ||
+      room.turnTimeLimitSec === 45
+        ? room.turnTimeLimitSec
+        : GAME_CONFIG.DEFAULT_TURN_TIME_LIMIT_SEC;
+
+    if (
+      limitSec <= 0 ||
+      game.turnPhase === 'MOVING' ||
+      game.turnPhase === 'AUCTION'
+    ) {
+      this.cancelTurnTimer(room.code);
+      game.turnDeadlineAt = null;
+      game.turnTimerDurationMs = null;
+      return;
+    }
+
+    const actorId =
+      game.turnPhase === 'DEBT_RESOLUTION' && game.debt
+        ? game.debt.debtorId
+        : game.turnOrder[game.currentTurnIndex];
+    const actor = room.players.find((p) => p.id === actorId && !p.isBankrupt);
+
+    // Không cần chạy Turn Timer cho AI Bot (Bot tự đánh sau ~1s)
+    if (!actor || actor.isBot) {
+      this.cancelTurnTimer(room.code);
+      game.turnDeadlineAt = null;
+      game.turnTimerDurationMs = null;
+      return;
+    }
+
+    const phaseKey = `${game.turnNumber}|${game.doublesCount}|${game.turnPhase}|${actor.id}`;
+    const durationMs = limitSec * 1000;
+    const prevKey = this.turnTimerPhaseKeys.get(room.code);
+
+    if (prevKey !== phaseKey || !game.turnDeadlineAt) {
+      game.turnTimerDurationMs = durationMs;
+      game.turnDeadlineAt = now + durationMs;
+      this.turnTimerPhaseKeys.set(room.code, phaseKey);
+    } else if (!game.turnTimerDurationMs) {
+      game.turnTimerDurationMs = durationMs;
+    }
+
+    const existingTurnTimer = this.turnTimers.get(room.code);
+    if (existingTurnTimer) {
+      clearTimeout(existingTurnTimer);
+      this.turnTimers.delete(room.code);
+    }
+
+    const waitMs = Math.max(100, game.turnDeadlineAt - now);
+    const timer = setTimeout(() => {
+      this.turnTimers.delete(room.code);
+      this.turnTimerPhaseKeys.delete(room.code);
+      this.handleTurnTimeout(room, onAsyncUpdate);
+    }, waitMs);
+    this.turnTimers.set(room.code, timer);
+  }
+
+  /** Hết giờ lượt (Turn Timer) -> tự động tung xúc xắc, bỏ qua hoặc kết thúc lượt giúp */
+  public handleTurnTimeout(
+    room: GameRoom,
+    onAsyncUpdate: (updatedRoom: GameRoom) => void
+  ): boolean {
+    const game = room.gameState;
+    if (room.status !== 'playing' || !game) return false;
+    if (game.turnPhase === 'MOVING' || game.turnPhase === 'AUCTION') return false;
+
+    const actorId =
+      game.turnPhase === 'DEBT_RESOLUTION' && game.debt
+        ? game.debt.debtorId
+        : game.turnOrder[game.currentTurnIndex];
+    const actor = room.players.find((p) => p.id === actorId && !p.isBankrupt);
+    if (!actor || actor.isBot) return false;
+
+    game.turnDeadlineAt = null;
+    game.turnTimerDurationMs = null;
+
+    if (game.turnPhase === 'WAITING_ROLL') {
+      this.pushLog(
+        game,
+        'system',
+        `⏱️ Hết giờ lượt của ${actor.name} — hệ thống tự động tung xúc xắc giúp!`,
+        actor
+      );
+      const res = this.rollDice(room, actor.id, onAsyncUpdate);
+      if (res.updated) {
+        onAsyncUpdate(room);
+        return true;
+      }
+      return false;
+    }
+
+    if (game.turnPhase === 'DECISION_BUY') {
+      this.pushLog(
+        game,
+        'system',
+        `⏱️ Hết giờ quyết định của ${actor.name} — tự động ${
+          room.ruleMode === 'INTL' ? 'đưa ra đấu giá' : 'bỏ qua ô đất'
+        }.`,
+        actor
+      );
+      const skipped = this.skipProperty(room, actor.id, onAsyncUpdate);
+      if (skipped.updated) {
+        // Luật VN: bỏ qua -> kết thúc lượt luôn để bàn chơi chạy tiếp ngay
+        if (room.status === 'playing' && room.gameState?.turnPhase === 'END_TURN') {
+          this.endTurn(room, actor.id);
+        }
+        onAsyncUpdate(room);
+        return true;
+      }
+      return false;
+    }
+
+    if (game.turnPhase === 'CARD_EFFECT') {
+      this.pushLog(
+        game,
+        'system',
+        `⏱️ Hết giờ lượt của ${actor.name} — tự động áp dụng thẻ bài.`,
+        actor
+      );
+      const resolved = this.resolveCard(room, actor.id, onAsyncUpdate);
+      if (resolved.updated) {
+        onAsyncUpdate(room);
+        return true;
+      }
+      return false;
+    }
+
+    if (game.turnPhase === 'PAY_RENT' || game.turnPhase === 'END_TURN') {
+      this.pushLog(
+        game,
+        'system',
+        `⏱️ Hết giờ lượt của ${actor.name} — hệ thống tự động kết thúc lượt.`,
+        actor
+      );
+      const ended = this.endTurn(room, actor.id);
+      if (ended.updated) {
+        onAsyncUpdate(room);
+        return true;
+      }
+      return false;
+    }
+
+    if (game.turnPhase === 'DEBT_RESOLUTION' && game.debt) {
+      this.pushLog(
+        game,
+        'system',
+        `⏱️ Hết giờ xử lý nợ của ${actor.name} — hệ thống tự động thanh lý tài sản giúp.`,
+        actor
+      );
+      this.autoLiquidateForDebt(room, actor);
+      if (actor.money >= 0) {
+        this.settleDebt(room, actor.id, onAsyncUpdate);
+      } else {
+        this.declareBankruptcy(room, actor.id);
+      }
+      onAsyncUpdate(room);
+      return true;
+    }
+
+    return false;
+  }
+
+  /** Tự động bán nhà rồi thế chấp đất (theo luật bán đều) khi hết giờ xử lý nợ */
+  private autoLiquidateForDebt(room: GameRoom, player: Player): void {
+    const game = room.gameState;
+    if (!game) return;
+
+    // 1. Bán nhà dần theo luật bán đều cho tới khi đủ tiền hoặc hết nhà
+    let guard = 0;
+    while (player.money < 0 && guard < 60) {
+      guard += 1;
+      let soldOne = false;
+      const ownedProps = Object.values(game.properties).filter(
+        (p) => p.ownerId === player.id && p.houses > 0
+      );
+      ownedProps.sort((a, b) => b.houses - a.houses);
+      for (const prop of ownedProps) {
+        const res = this.sellHouse(room, player.id, prop.tileId);
+        if (res.updated) {
+          soldOne = true;
+          break;
+        }
+      }
+      if (!soldOne) break;
+    }
+
+    // 2. Nếu vẫn âm -> thế chấp lần lượt các ô chưa thế chấp
+    guard = 0;
+    while (player.money < 0 && guard < 40) {
+      guard += 1;
+      let mortgagedOne = false;
+      const candidates = Object.values(game.properties).filter(
+        (p) => p.ownerId === player.id && !p.isMortgaged
+      );
+      for (const prop of candidates) {
+        const res = this.mortgageProperty(room, player.id, prop.tileId);
+        if (res.updated) {
+          mortgagedOne = true;
+          break;
+        }
+      }
+      if (!mortgagedOne) break;
+    }
+  }
+
+  /** Kết thúc ván Chơi nhanh (hết 20 vòng hoặc 15 phút): cộng tổng tài sản xếp hạng và công bố người thắng */
+  public finishFastModeGame(
+    room: GameRoom,
+    reason: Extract<GameFinishReason, 'fast_rounds' | 'fast_time'>
+  ): void {
+    const game = room.gameState;
+    if (!game || room.status === 'finished') return;
+
+    const contenders = room.players.filter((p) => !p.isBankrupt);
+    const ranked = contenders
+      .map((player) => ({
+        player,
+        stats: calculatePlayerNetWorth(player, game.properties),
+      }))
+      .sort((a, b) => {
+        if (b.stats.totalNetWorth !== a.stats.totalNetWorth) {
+          return b.stats.totalNetWorth - a.stats.totalNetWorth;
+        }
+        if (b.stats.cash !== a.stats.cash) {
+          return b.stats.cash - a.stats.cash;
+        }
+        return b.stats.propertyCount - a.stats.propertyCount;
+      });
+
+    const top = ranked[0] ?? null;
+    game.finishReason = reason;
+    const reasonText =
+      reason === 'fast_rounds'
+        ? `⚡ Đã hoàn thành ${game.maxRounds ?? GAME_CONFIG.FAST_MODE_MAX_ROUNDS} vòng Chơi nhanh!`
+        : '⏱️ Hết 15 phút Chơi nhanh!';
+
+    this.cancelRoomTimer(room.code);
+    room.status = 'finished';
+    game.winnerId = top?.player.id ?? null;
+    game.turnPhase = 'END_TURN';
+    game.pendingBuy = null;
+    game.activeCard = null;
+    game.auction = null;
+    game.pendingTrade = null;
+    game.debt = null;
+    game.turnDeadlineAt = null;
+    game.turnTimerDurationMs = null;
+
+    game.statusMessage = top
+      ? `${reasonText} 🏆 ${top.player.name} chiến thắng với tổng tài sản ${top.stats.totalNetWorth.toLocaleString('vi-VN')} triệu!`
+      : `${reasonText} Ván đấu đã kết thúc.`;
+
+    this.pushLog(game, 'system', game.statusMessage, top?.player);
   }
 
   /** Khi Host F5 khôi phục phòng đang chơi, đảm bảo các pha timer không bị kẹt */
@@ -2561,12 +2905,22 @@ export class GameEngine {
     if (!check.ok) return { response: check.response };
 
     const { room: validRoom, game, player } = check;
-    this.cancelRoomTimer(validRoom.code);
+    this.cancelPhaseTimerOnly(validRoom.code);
 
     game.pendingBuy = null;
     game.activeCard = null;
     game.lastRentPayment = null;
     game.specialRentMultiplier = null;
+
+    // Kiểm tra hết 15 phút Chế độ Chơi nhanh ngay lúc kết thúc lượt
+    if (
+      validRoom.gameMode === 'fast' &&
+      game.gameEndsAt &&
+      Date.now() >= game.gameEndsAt
+    ) {
+      this.finishFastModeGame(validRoom, 'fast_time');
+      return { response: { ok: true }, updated: true };
+    }
 
     if (game.hasExtraTurn && !player.inJail && !player.isBankrupt) {
       game.hasExtraTurn = false;
@@ -2585,11 +2939,12 @@ export class GameEngine {
     game.hasExtraTurn = false;
 
     const totalOrder = game.turnOrder.length;
-    let nextIndex = game.currentTurnIndex;
+    const prevIndex = game.currentTurnIndex;
+    let nextIndex = prevIndex;
     let nextPlayer: Player | null = null;
 
     for (let step = 1; step <= totalOrder; step += 1) {
-      const candidateIdx = (game.currentTurnIndex + step) % totalOrder;
+      const candidateIdx = (prevIndex + step) % totalOrder;
       const candidateId = game.turnOrder[candidateIdx];
       const candidate = validRoom.players.find((p) => p.id === candidateId);
       if (candidate && !candidate.isBankrupt) {
@@ -2602,6 +2957,22 @@ export class GameEngine {
     if (!nextPlayer) {
       this.finishGame(validRoom, null);
       return { response: { ok: true }, updated: true };
+    }
+
+    // Hoàn thành trọn 1 vòng khi chỉ số lượt quay vòng trở lại đầu danh sách
+    const completedRoundCycle = nextIndex <= prevIndex;
+    if (completedRoundCycle) {
+      const nextRound = (game.roundNumber ?? 1) + 1;
+      if (
+        validRoom.gameMode === 'fast' &&
+        game.maxRounds &&
+        nextRound > game.maxRounds
+      ) {
+        game.roundNumber = game.maxRounds;
+        this.finishFastModeGame(validRoom, 'fast_rounds');
+        return { response: { ok: true }, updated: true };
+      }
+      game.roundNumber = nextRound;
     }
 
     game.currentTurnIndex = nextIndex;
@@ -2776,6 +3147,8 @@ export class GameEngine {
     this.cancelRoomTimer(room.code);
     room.status = 'finished';
     if (room.gameState) {
+      room.gameState.finishReason =
+        room.gameState.finishReason ?? 'last_standing';
       room.gameState.winnerId = winner?.id ?? null;
       room.gameState.turnPhase = 'END_TURN';
       room.gameState.pendingBuy = null;
@@ -2783,6 +3156,8 @@ export class GameEngine {
       room.gameState.auction = null;
       room.gameState.pendingTrade = null;
       room.gameState.debt = null;
+      room.gameState.turnDeadlineAt = null;
+      room.gameState.turnTimerDurationMs = null;
       room.gameState.statusMessage = winner
         ? `🏆 Chúc mừng ${winner.name} đã trở thành Tỷ Phú chiến thắng ván đấu!`
         : 'Ván đấu đã kết thúc.';

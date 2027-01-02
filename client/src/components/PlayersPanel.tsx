@@ -18,12 +18,14 @@ import {
 import type {
   AuctionState,
   Player,
+  PlayerEmoteEvent,
   PropertyColorGroup,
   PropertyOwnershipState,
   RoomStatus,
   TurnPhase,
 } from '@shared/types';
 import type { TileFloatingDelta } from './BoardTileCell';
+import { EmoteFloatingBubble } from './EmoteQuickBar';
 import { TokenVectorIcon } from './TokenVectorIcon';
 
 const COLOR_GROUP_ORDER: readonly PropertyColorGroup[] = [
@@ -55,6 +57,7 @@ export interface PlayersPanelProps {
   myOwnedCount: number;
   canOpenTrade: boolean;
   floatingByPlayer: Map<string, TileFloatingDelta>;
+  activeEmotes: Record<string, PlayerEmoteEvent>;
   onSelectTile: (tileId: number) => void;
   onOpenAssets: () => void;
   onOpenTrade: (partnerId?: string) => void;
@@ -81,6 +84,7 @@ export const PlayersPanel = memo(function PlayersPanel({
   myOwnedCount,
   canOpenTrade,
   floatingByPlayer,
+  activeEmotes,
   onSelectTile,
   onOpenAssets,
   onOpenTrade,
@@ -230,6 +234,11 @@ export const PlayersPanel = memo(function PlayersPanel({
                     className="relative w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0 border border-white/25"
                     style={{ backgroundColor: token.color }}
                   >
+                    <EmoteFloatingBubble
+                      emote={activeEmotes[player.id]}
+                      size="md"
+                      positionClass="-top-2 left-1/2"
+                    />
                     <TokenVectorIcon
                       tokenId={player.tokenId}
                       className="w-[18px] h-[18px] stroke-[2.2]"

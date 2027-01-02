@@ -3,9 +3,11 @@ import type {
   AuctionBidPayload,
   ChatMessage,
   CreateRoomPayload,
+  EmoteId,
   GameRoom,
   HostPlayerInterventionPayload,
   JoinRoomPayload,
+  PlayerEmoteEvent,
   PropertyActionPayload,
   ProposeTradePayload,
   ReconnectRoomPayload,
@@ -16,6 +18,7 @@ import type {
   RoomErrorCode,
   SelectTokenPayload,
   SendChatPayload,
+  SetRoomSettingsPayload,
   SetRuleModePayload,
   SimpleActionResponse,
 } from '@shared/types';
@@ -49,6 +52,7 @@ export type RealtimeEventName =
   | 'room:leave'
   | 'room:selectToken'
   | 'room:setRuleMode'
+  | 'room:setSettings'
   | 'room:chat'
   | 'room:start'
   | 'room:playAgain'
@@ -108,6 +112,7 @@ export interface RealtimeListeners {
   onConnectionChange: (connected: boolean) => void;
   onRoomUpdated: (room: GameRoom) => void;
   onChatMessage: (message: ChatMessage) => void;
+  onEmoteReceived?: (emote: PlayerEmoteEvent) => void;
   onGameStarted: (room: GameRoom) => void;
   onHostMigrated?: (
     room: GameRoom,
@@ -777,6 +782,16 @@ export class SupabaseRealtimeGameClient {
           this.listeners?.onChatMessage(data.message);
         }
       })
+      .on('broadcast', { event: 'emote' }, ({ payload }) => {
+        if (this.channel !== channel || !this.currentPlayerId) return;
+        const data = payload as { emote?: PlayerEmoteEvent } | null;
+        const emote = data?.emote;
+        if (!emote || !emote.id || !emote.playerId || !emote.emoteId) return;
+        if (this.currentRoomCode && emote.roomCode !== this.currentRoomCode) {
+          return;
+        }
+        this.listeners?.onEmoteReceived?.(emote);
+      })
       .on('broadcast', { event: 'game_started' }, ({ payload }) => {
         if (this.mode !== 'guest' || !this.currentPlayerId) return;
         const data = payload as { room?: GameRoom } | null;
@@ -949,6 +964,10 @@ export class SupabaseRealtimeGameClient {
   }
 
   private broadcastRoomFromHost = (room: GameRoom): void => {
+    this.roomManager.gameEngine.syncMatchTimers(
+      room,
+      this.broadcastRoomFromHost
+    );
     this.roomManager.bumpStateVersion(room);
     const snapshot = cloneRoom(room);
     const isMovingPhase = room.gameState?.turnPhase === 'MOVING';
@@ -970,6 +989,10 @@ export class SupabaseRealtimeGameClient {
   }
 
   private broadcastGameStartedFromHost(room: GameRoom): void {
+    this.roomManager.gameEngine.syncMatchTimers(
+      room,
+      this.broadcastRoomFromHost
+    );
     this.roomManager.bumpStateVersion(room);
     const snapshot = cloneRoom(room);
     scheduleHostRoomSnapshot(snapshot, 500);
@@ -978,6 +1001,21 @@ export class SupabaseRealtimeGameClient {
     }
     this.listeners?.onGameStarted(snapshot);
     this.botController.scheduleNextAction(room, this.broadcastRoomFromHost);
+  }
+
+  /** Phát nhanh Emote nổi trên avatar (3 giây) trực tiếp qua Supabase Broadcast */
+  public sendEmote(roomCode: string, playerId: string, emoteId: EmoteId): void {
+    const event: PlayerEmoteEvent = {
+      id: randomUUID(),
+      roomCode,
+      playerId,
+      emoteId,
+      timestamp: Date.now(),
+    };
+    this.listeners?.onEmoteReceived?.(event);
+    if (this.channel) {
+      void this.sendBroadcast(this.channel, 'emote', { emote: event });
+    }
   }
 
   public async createRoom(
@@ -1152,6 +1190,10 @@ export class SupabaseRealtimeGameClient {
         restored,
         this.broadcastRoomFromHost
       );
+      this.roomManager.gameEngine.syncMatchTimers(
+        restored,
+        this.broadcastRoomFromHost
+      );
       this.botController.scheduleNextAction(
         restored,
         this.broadcastRoomFromHost
@@ -1243,9 +1285,13 @@ export class SupabaseRealtimeGameClient {
     this.listeners?.onConnectionChange(true);
     this.listeners?.onHostMigrated?.(snapshot, 'host', notice);
 
-    // Nếu đang trong ván đấu -> khôi phục ngay các pha timer đang dở (MOVING/PAY_RENT/AUCTION) & lượt Bot AI
+    // Nếu đang trong ván đấu -> khôi phục ngay các pha timer đang dở (MOVING/PAY_RENT/AUCTION), Turn Timer & lượt Bot AI
     if (room.status === 'playing') {
       this.roomManager.gameEngine.resumeStalledTimers(
+        room,
+        this.broadcastRoomFromHost
+      );
+      this.roomManager.gameEngine.syncMatchTimers(
         room,
         this.broadcastRoomFromHost
       );
@@ -1838,6 +1884,21 @@ export class SupabaseRealtimeGameClient {
           p?.playerId ?? '',
           p?.ruleMode
         );
+        if (response.ok && room) {
+          this.broadcastRoomFromHost(room);
+          if (systemMessage) this.broadcastChatFromHost(systemMessage);
+        }
+        return response;
+      }
+
+      case 'room:setSettings': {
+        const p = rawPayload as SetRoomSettingsPayload;
+        const { response, room, systemMessage } =
+          this.roomManager.setRoomSettings(p?.roomCode ?? '', p?.playerId ?? '', {
+            ruleMode: p?.ruleMode,
+            turnTimeLimitSec: p?.turnTimeLimitSec,
+            gameMode: p?.gameMode,
+          });
         if (response.ok && room) {
           this.broadcastRoomFromHost(room);
           if (systemMessage) this.broadcastChatFromHost(systemMessage);

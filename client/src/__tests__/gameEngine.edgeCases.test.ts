@@ -1066,4 +1066,154 @@ describe('Cờ Tỷ Phú Online — Bộ kiểm thử Luồng biên (Edge Cases)
       newHostManager.clearAll();
     });
   });
+
+  // ==========================================================================
+  // CA 10: Giai đoạn 2 — Link mời ?room=PIN, Turn Timer tự đánh & Chế độ Chơi nhanh
+  // ==========================================================================
+  describe('10. Link mời, Turn Timer tự động đánh & Chế độ Chơi nhanh (Fast Mode)', () => {
+    it('normalizeRoomPin trích xuất chính xác mã PIN 6 ký tự từ URL link mời ?room=XXXXXX', () => {
+      expect(
+        normalizeRoomPin('https://hieu-newbie.github.io/co-ty-phu/?room=ab12cd')
+      ).toBe('AB12CD');
+      expect(normalizeRoomPin('?room=vn2026&utm=qr')).toBe('VN2026');
+    });
+
+    it('setRoomSettings chỉ cho Chủ phòng chỉnh Turn Timer (0/30/45s) & Fast Mode trước khi bắt đầu', () => {
+      const manager = new HostRoomManager();
+      const created = manager.createRoom(
+        'host-local',
+        'Chủ Phòng',
+        'xe-may',
+        'FAST01',
+        'VN'
+      );
+      expect(created.response.ok).toBe(true);
+      if (!created.response.ok) return;
+      const hostId = created.response.playerId;
+
+      // Mặc định: 45s và Truyền thống
+      expect(created.response.room.turnTimeLimitSec).toBe(45);
+      expect(created.response.room.gameMode).toBe('classic');
+
+      const joined = manager.joinRoom('g1', 'FAST01', 'Khách', 'non-la');
+      expect(joined.response.ok).toBe(true);
+      if (!joined.response.ok) return;
+
+      // Khách chỉnh cài đặt -> bị chặn NOT_HOST
+      const guestTry = manager.setRoomSettings('FAST01', joined.response.playerId, {
+        turnTimeLimitSec: 30,
+        gameMode: 'fast',
+      });
+      expect(guestTry.response.ok).toBe(false);
+      expect(guestTry.response.code).toBe('NOT_HOST');
+
+      // Chủ phòng chuyển sang 30s + Chế độ Chơi nhanh -> hợp lệ
+      const hostSet = manager.setRoomSettings('FAST01', hostId, {
+        turnTimeLimitSec: 30,
+        gameMode: 'fast',
+      });
+      expect(hostSet.response.ok).toBe(true);
+      expect(manager.getRoom('FAST01')?.turnTimeLimitSec).toBe(30);
+      expect(manager.getRoom('FAST01')?.gameMode).toBe('fast');
+
+      // Bắt đầu ván -> gameState có maxRounds = 20 và gameEndsAt = startedAt + 15 phút
+      const started = manager.startGame('FAST01', hostId);
+      expect(started.response.ok).toBe(true);
+      const gs = manager.getRoom('FAST01')?.gameState;
+      expect(gs?.roundNumber).toBe(1);
+      expect(gs?.maxRounds).toBe(GAME_CONFIG.FAST_MODE_MAX_ROUNDS);
+      expect(gs?.gameEndsAt).toBe(
+        (gs?.startedAt ?? 0) + GAME_CONFIG.FAST_MODE_DURATION_MS
+      );
+
+      manager.clearAll();
+    });
+
+    it('Turn Timer: khi hết 30 giây ở pha WAITING_ROLL sẽ tự động tung xúc xắc, hết giờ ở DECISION_BUY (VN) tự bỏ qua & qua lượt', () => {
+      const engine = new GameEngine(createQueuedDiceRoller([[1, 2]]));
+      const { room, players } = createPlayingRoom(engine, 2, 'VN');
+      room.turnTimeLimitSec = 30;
+      const [p1, p2] = players;
+      // p1 đứng ở ô #0, tung 1+2=3 -> ô #3 (Phố Cổ Đồng Văn, vô chủ)
+      const onBroadcast = vi.fn();
+
+      engine.syncMatchTimers(room, onBroadcast);
+      expect(room.gameState?.turnTimerDurationMs).toBe(30_000);
+      expect(room.gameState?.turnDeadlineAt).toBeGreaterThan(Date.now());
+
+      // Chờ đúng 30 giây -> hệ thống tự tung xúc xắc giúp p1
+      vi.advanceTimersByTime(30_000);
+      expect(room.gameState?.turnPhase).toBe('MOVING');
+      expect(room.gameState?.lastDice?.total).toBe(3);
+
+      // Chờ kết thúc animation di chuyển -> p1 dừng ở ô #3 pha DECISION_BUY
+      vi.advanceTimersByTime(800);
+      expect(p1.position).toBe(3);
+      expect(room.gameState?.turnPhase).toBe('DECISION_BUY');
+
+      // Sync lại Turn Timer cho pha DECISION_BUY -> hết 30 giây sẽ tự bỏ qua & chuyển lượt sang p2
+      engine.syncMatchTimers(room, onBroadcast);
+      vi.advanceTimersByTime(30_000);
+      expect(room.gameState?.properties[3]).toBeUndefined();
+      expect(
+        room.gameState?.turnOrder[room.gameState.currentTurnIndex]
+      ).toBe(p2.id);
+      expect(room.gameState?.turnPhase).toBe('WAITING_ROLL');
+
+      engine.cancelRoomTimer(room.code);
+    });
+
+    it('Chế độ Chơi nhanh (Fast Mode): hết 20 vòng hoặc hết 15 phút tự tính tổng tài sản (tiền mặt + đất/nhà) để xếp hạng và công bố người thắng', () => {
+      // 1) Kết thúc do hoàn thành đủ 20 vòng
+      {
+        const engine = new GameEngine();
+        const { room, players } = createPlayingRoom(engine, 2, 'VN');
+        room.gameMode = 'fast';
+        room.gameState = engine.createInitialGameState(room);
+        room.gameState.turnOrder = [players[0].id, players[1].id];
+        room.gameState.currentTurnIndex = 1; // Người cuối cùng của vòng 20
+        room.gameState.roundNumber = 20;
+        room.gameState.turnPhase = 'END_TURN';
+
+        // p1 ít tiền mặt hơn (1.100tr) nhưng sở hữu Hồ Hoàn Kiếm (400tr) + 2 nhà (400tr) => Tổng 1.900tr
+        // p2 có 1.650tr tiền mặt, 0 đất => Tổng 1.650tr -> p1 phải thắng!
+        players[0].money = 1100;
+        players[1].money = 1650;
+        room.gameState.properties[39] = {
+          tileId: 39,
+          ownerId: players[0].id,
+          houses: 2,
+          isMortgaged: false,
+        };
+
+        const res = engine.endTurn(room, players[1].id);
+        expect(res.response.ok).toBe(true);
+        expect(room.status).toBe('finished');
+        expect(room.gameState.finishReason).toBe('fast_rounds');
+        expect(room.gameState.winnerId).toBe(players[0].id);
+        engine.cancelRoomTimer(room.code);
+      }
+
+      // 2) Kết thúc do hết 15 phút qua timer tự động
+      {
+        const engine = new GameEngine();
+        const { room, players } = createPlayingRoom(engine, 2, 'VN');
+        room.gameMode = 'fast';
+        room.turnTimeLimitSec = 0; // tắt turn timer để cô lập kiểm thử đồng hồ 15 phút
+        room.gameState = engine.createInitialGameState(room);
+        players[0].money = 1200;
+        players[1].money = 1950;
+        const onBroadcast = vi.fn();
+
+        engine.syncMatchTimers(room, onBroadcast);
+        vi.advanceTimersByTime(GAME_CONFIG.FAST_MODE_DURATION_MS + 100);
+
+        expect(room.status).toBe('finished');
+        expect(room.gameState.finishReason).toBe('fast_time');
+        expect(room.gameState.winnerId).toBe(players[1].id);
+        expect(onBroadcast).toHaveBeenCalled();
+        engine.cancelRoomTimer(room.code);
+      }
+    });
+  });
 });
